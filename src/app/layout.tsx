@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Instrument_Serif, Inter, JetBrains_Mono } from "next/font/google";
+import { PageTransitionProvider } from "@/components/PageTransition";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -55,7 +56,7 @@ export default function RootLayout({
           </filter>
           <rect width="100%" height="100%" filter="url(#obsidian-grain)" />
         </svg>
-        {children}
+        <PageTransitionProvider>{children}</PageTransitionProvider>
       </body>
     </html>
   );

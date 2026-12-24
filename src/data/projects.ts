@@ -33,6 +33,7 @@ export interface Project {
   synopsis: string;
   deliverables: [string, string, string];
   image?: string;
+  fullImage?: string;
 }
 
 export const PROJECTS: Project[] = [
@@ -61,7 +62,8 @@ export const PROJECTS: Project[] = [
       "Editorial product storytelling and layout",
       "9:16 launch visual and campaign direction",
     ],
-    // image: "/images/projects/huzayms.jpg",
+    image: "/images/huzayms-elixirs.png",
+    fullImage: "/images/huzayms-elixirs2.png",
   },
   {
     id: "al-zaid",
@@ -87,7 +89,8 @@ export const PROJECTS: Project[] = [
       "Mobile-first responsive aspect ratios",
       "Fragrance note visual direction",
     ],
-    // image: "/images/projects/al-zaid.jpg",
+    image: "/images/al-zaid.png",
+    fullImage: "/images/al-zaid2.png",
   },
   {
     id: "anitygravity",
@@ -113,7 +116,8 @@ export const PROJECTS: Project[] = [
       "Custom homepage art framing sections",
       "Minimal catalog browsing flow",
     ],
-    // image: "/images/projects/anitygravity.jpg",
+    image: "/images/art-store.png",
+    fullImage: "/images/art-store2.png",
   },
   {
     id: "airsystems",
@@ -139,7 +143,8 @@ export const PROJECTS: Project[] = [
       "Brand logo mark and typographic system",
       "Vercel deployment and lead flow",
     ],
-    // image: "/images/projects/airsystems.jpg",
+    image: "/images/airsystems.png",
+    fullImage: "/images/airsystems2.png",
   },
   {
     id: "b2b-platform",
@@ -191,7 +196,8 @@ export const PROJECTS: Project[] = [
       "Smooth scroll and reveal choreography",
       "Focused case study layout",
     ],
-    // image: "/images/projects/client-portfolio.jpg",
+    image: "/images/portfolio.png",
+    fullImage: "/images/portfolio2.png",
   },
 ];
 

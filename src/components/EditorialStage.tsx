@@ -1,18 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type TouchEvent,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { TransitionLink } from "@/components/PageTransition";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Globe,
   ShoppingBag,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { PROJECTS, type Project } from "@/data/projects";
+import { useSmoothScroll } from "@/components/SmoothScroll";
+import PortalTrailLayer from "@/components/PortalTrailLayer";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -49,6 +58,111 @@ const HERO_STATES = [
 ] as const;
 
 const SWAP_EASE = [0.22, 1, 0.36, 1] as const;
+const SWEEP_START = 0.15;
+const SWEEP_END = 0.72;
+const PORTAL_START = 0.74;
+const PORTAL_END = 0.88;
+const PROJECT_COUNT = PROJECTS.length;
+const LAST_INDEX = PROJECT_COUNT - 1;
+
+// Visual slots -2..7 wrap PROJECTS circularly so both flanks stay populated from card 01 to card 06.
+const VISUAL_SLOTS = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
+
+function wrapIndex(slot: number): number {
+  return ((slot % PROJECT_COUNT) + PROJECT_COUNT) % PROJECT_COUNT;
+}
+
+function clamp(v: number, min = 0, max = 1): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function seg(p: number, a: number, b: number): number {
+  return clamp((p - a) / (b - a), 0, 1);
+}
+
+function smoothstep(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+}
+
+function easeInOutCubic(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
+function easeOutQuart(t: number): number {
+  const c = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - c, 4);
+}
+
+function damp(cur: number, target: number, lambda: number, dt: number): number {
+  return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+}
+
+interface FilmstripMetrics {
+  W: number;
+  Hh: number;
+  isMobile: boolean;
+  cardW: number;
+  cardH: number;
+  gap: number;
+  startScale: number;
+  startCenterY: number;
+  galleryCenterY: number;
+}
+
+function getFilmstripMetrics(
+  W: number,
+  Hh: number,
+  heroBottom: number
+): FilmstripMetrics {
+  const isMobile = W < 640;
+  const isTablet = W >= 640 && W < 1024;
+  const gap = isMobile ? 12 : isTablet ? 16 : 20;
+
+  let cardW: number;
+  if (isMobile) {
+    cardW = W * 0.86;
+  } else if (isTablet) {
+    cardW = clamp(W * 0.56, 360, 460);
+  } else {
+    cardW = clamp(W * 0.31, 340, 480);
+  }
+
+  let cardH = (cardW * 9) / 16;
+  const maxH = Hh * (isMobile ? 0.3 : 0.37);
+  if (cardH > maxH) {
+    cardH = maxH;
+    cardW = (cardH * 16) / 9;
+  }
+
+  const startScale = isMobile ? 1.0 : 0.94;
+  const resolvedHeroBottom =
+    heroBottom > 0 ? heroBottom : Hh * (isMobile ? 0.42 : 0.41);
+  const bottomReserve = isMobile ? 190 : 54;
+  const availH = Math.max(cardH + 16, Hh - bottomReserve - resolvedHeroBottom);
+  const topGap = isMobile
+    ? clamp((availH - cardH) * 0.4, 24, 48)
+    : clamp((availH - cardH) * 0.38, 30, 68);
+  const startCenterY = resolvedHeroBottom + topGap + cardH / 2;
+  const galleryCenterY = Hh * (isMobile ? 0.39 : 0.47);
+
+  return {
+    W,
+    Hh,
+    isMobile,
+    cardW,
+    cardH,
+    gap,
+    startScale,
+    startCenterY,
+    galleryCenterY,
+  };
+}
 
 function KineticWord({ word, delay = 0 }: { word: string; delay?: number }) {
   const sizerRef = useRef<HTMLSpanElement | null>(null);
@@ -194,351 +308,37 @@ function PersistentHeroBadge({
   );
 }
 
-interface Pose {
-  x: number;
-  y: number;
-  r: number;
-  s: number;
-}
-
-interface LayoutMetrics {
-  W: number;
-  Hh: number;
-  isMobile: boolean;
-  isPortraitTablet: boolean;
-  isCompact: boolean;
-  cw: number;
-  ch: number;
-  heroBottom: number;
-  availH: number;
-}
-
-const MOUNT_ORDER = [2, 3, 1, 4, 0, 5];
-const MOBILE_FAN_Z = [20, 22, 26, 25, 22, 20];
-
-const PRACTICE_WORDS: { text: string; muted?: boolean; breakAfter?: boolean }[] = [
-  { text: "No", muted: true },
-  { text: "packages.", muted: true },
-  { text: "No", muted: true },
-  { text: "presets.", muted: true, breakAfter: true },
-  { text: "Only" },
-  { text: "what" },
-  { text: "your" },
-  { text: "brand" },
-  { text: "needs." },
-];
-
-const PORTAL_TOP_WORDS: { text: string; muted?: boolean }[] = [
-  { text: "Not", muted: true },
-  { text: "just", muted: true },
-  { text: "visuals." },
-];
-
-const PORTAL_BOT_WORDS: { text: string; muted?: boolean }[] = [
-  { text: "Systems" },
-  { text: "built", muted: true },
-  { text: "to", muted: true },
-  { text: "run." },
-];
-
-function clamp(v: number, min = 0, max = 1): number {
-  return Math.max(min, Math.min(max, v));
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
-function eOut(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
-}
-
-function eIO(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
-function eBack(t: number): number {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
-function seg(p: number, a: number, b: number): number {
-  return clamp((p - a) / (b - a), 0, 1);
-}
-
-function smoothstep(t: number): number {
-  const c = clamp(t, 0, 1);
-  return c * c * (3 - 2 * c);
-}
-
-function damp(cur: number, target: number, lambda: number, dt: number): number {
-  return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
-}
-
-function getLayoutMetrics(
-  W: number,
-  Hh: number,
-  heroBottom = 0
-): LayoutMetrics {
-  const isMobile = W < 640;
-  const isPortraitTablet = W >= 640 && W <= 1120 && Hh > W;
-  const isCompact = isMobile || isPortraitTablet;
-
-  const resolvedHeroBottom = heroBottom > 0 ? heroBottom : Hh * 0.36;
-  const bottomReserve = 52;
-  const availH = Math.max(220, Hh - bottomReserve - resolvedHeroBottom);
-
-  let cw: number;
-  if (isMobile) {
-    cw = clamp(Math.min(W * 0.54, (availH * 0.72) / 1.34), 156, 232);
-  } else if (isPortraitTablet) {
-    cw = clamp(Math.min(W * 0.22, (availH * 0.68) / 1.34), 150, 210);
-  } else if (Hh < 820) {
-    cw = clamp(Math.min(W / 1440, Hh / 880) * 194, 146, 198);
-  } else {
-    cw = clamp(Math.min(W / 1440, Hh / 860) * 204, 164, 214);
-  }
-
-  return {
-    W,
-    Hh,
-    isMobile,
-    isPortraitTablet,
-    isCompact,
-    cw,
-    ch: (cw * 4) / 3,
-    heroBottom: resolvedHeroBottom,
-    availH,
-  };
-}
-
-function fanPose(i: number, m: LayoutMetrics): Pose {
-  const { W, Hh, isMobile, isCompact, cw, ch, heroBottom, availH } = m;
-  const n = 6;
-  const offset = i - (n - 1) / 2; // -2.5 .. +2.5
-
-  if (isCompact) {
-    const fanCenterY = heroBottom + availH * (isMobile ? 0.48 : 0.47);
-
-    if (isMobile) {
-      const maxRotDeg = 10;
-      const maxRotRad = (maxRotDeg * Math.PI) / 180;
-      const outerHalfW =
-        (cw * Math.cos(maxRotRad) + ch * Math.sin(maxRotRad)) / 2;
-      const R = W * 1.25;
-      const safeStep = Math.max(20, (W * 0.95 - 2 * outerHalfW) / 5);
-      const nominalStep = Math.max(24, (W * 0.94 - cw) / 5);
-      const mobileStep = Math.min(nominalStep, safeStep);
-      const stepAngRad = 2 * Math.asin(Math.min(1, mobileStep / (2 * R)));
-      const ang = offset * stepAngRad;
-      const cy = fanCenterY + R;
-
-      return {
-        x: W / 2 + Math.sin(ang) * R,
-        y: cy - Math.cos(ang) * R,
-        r: offset * 4,
-        s: 1,
-      };
-    }
-
-    const maxRotDeg = 12;
-    const maxRotRad = (maxRotDeg * Math.PI) / 180;
-    const outerHalfW = (cw * Math.cos(maxRotRad) + ch * Math.sin(maxRotRad)) / 2;
-    const maxSpreadX = Math.max(36, W * 0.46 - outerHalfW);
-    const desiredGap = W < 900 ? 0.78 : 0.94;
-    const stepX = Math.min(cw * desiredGap, maxSpreadX / 2.5);
-    const archDrop = Math.pow(Math.abs(offset) / 2.5, 2) * 42;
-    const rot = offset * 4.8;
-
-    return {
-      x: W / 2 + offset * stepX,
-      y: fanCenterY + archDrop,
-      r: rot,
-      s: 1,
-    };
-  }
-
-  const CARD_GAP = 1.07;
-  const R = Math.max(1250, W * 0.96);
-  const stepAng = (cw * CARD_GAP) / R;
-  const ang = offset * stepAng;
-
-  const baseCenter = Hh < 820 ? Hh * 0.75 : Hh * 0.73;
-  const minSafeCenter = 382 + ch / 2;
-  const yCenter = Math.max(baseCenter, minSafeCenter);
-  const archDrop = R - Math.cos(ang) * R;
-  const rot = offset * 4.8;
-
-  return {
-    x: W / 2 + Math.sin(ang) * R,
-    y: yCenter + archDrop * 0.7,
-    r: rot,
-    s: 1,
-  };
-}
-
-function scatPose(i: number, m: LayoutMetrics): Pose {
-  const { W, Hh, isMobile, isCompact, cw, ch } = m;
-
-  if (isCompact) {
-    // 3 cards across top edge, 3 cards across bottom edge -> 30%-70% center 100% clear
-    const topSpots: [number, number, number][] = [
-      [0.16, 0.16, -9],
-      [0.5, 0.15, 2],
-      [0.84, 0.16, 9],
-    ];
-    const botSpots: [number, number, number][] = [
-      [0.16, 0.85, 8],
-      [0.5, 0.86, -2],
-      [0.84, 0.85, -8],
-    ];
-    const [fx, fy, rot] = i < 3 ? topSpots[i] : botSpots[i - 3];
-    return {
-      x: W * fx,
-      y: Hh * fy,
-      r: rot,
-      s: isMobile ? Math.min(0.56, (Hh * 0.18) / ch) : 0.74,
-    };
-  }
-
-  const edgeX = Math.max(cw * 0.62, W * 0.105);
-  const spots: [number, number, number][] = [
-    [edgeX, Hh * 0.25, -14],
-    [W - edgeX, Hh * 0.24, 13],
-    [edgeX * 0.85, Hh * 0.62, -9],
-    [W - edgeX * 0.85, Hh * 0.63, 10],
-    [edgeX * 1.65, Hh * 0.86, -16],
-    [W - edgeX * 1.65, Hh * 0.85, 14],
-  ];
-  const [x, y, rot] = spots[i];
-  return { x, y, r: rot, s: 0.88 };
-}
-
-function pilePose(i: number, m: LayoutMetrics): Pose {
-  const { W, Hh } = m;
-  const offsets: [number, number, number][] = [
-    [-28, 12, -9],
-    [24, -10, 7],
-    [-16, -16, -4],
-    [18, 14, 5],
-    [-6, 4, -2],
-    [6, -4, 3],
-  ];
-  const [ox, oy, rot] = offsets[i];
-  return { x: W / 2 + ox, y: Hh * 0.5 + oy, r: rot, s: 0.96 };
-}
-
-function arcPose(i: number, m: LayoutMetrics, sweep: number): Pose {
-  const { W, Hh, isMobile, isCompact, cw } = m;
-  const d = i - sweep;
-
-  if (isCompact) {
-    const R = isMobile ? W * 1.08 : W * 1.05;
-    const stepAng = isMobile ? 0.5 : 0.3;
-    const ang = d * stepAng;
-    const yCenter = isMobile ? Hh * 0.44 : Hh * 0.46;
-    const focus = Math.max(0, 1 - Math.abs(d) * 1.15);
-    return {
-      x: W / 2 + Math.sin(ang) * R,
-      y: yCenter + (R - Math.cos(ang) * R) - focus * (isMobile ? 12 : 18),
-      r: ang * (180 / Math.PI) * 0.7,
-      s: isMobile ? 0.82 + focus * 0.2 : 0.88 + focus * 0.24,
-    };
-  }
-
-  const R = W * 0.72;
-  const stepAng = 0.265;
-  const ang = d * stepAng;
-  const cy = Hh * 0.74 + R - cw * 0.85;
-  const focus = Math.max(0, 1 - Math.abs(d) * 1.15);
-  return {
-    x: W / 2 + Math.sin(ang) * R,
-    y: cy - Math.cos(ang) * R - focus * 18,
-    r: ang * (180 / Math.PI) * 0.75,
-    s: 0.9 + focus * 0.18,
-  };
-}
-
-function lerpPose(a: Pose, b: Pose, t: number): Pose {
-  return {
-    x: lerp(a.x, b.x, t),
-    y: lerp(a.y, b.y, t),
-    r: lerp(a.r, b.r, t),
-    s: lerp(a.s, b.s, t),
-  };
-}
-
-function CardPlate({ project, idx }: { project: Project; idx: number }) {
-  const isItalic = idx % 2 === 1;
-  const hoverBorderClass = project.isDark
-    ? "group-hover:!border-[#FFFFFF]"
-    : "group-hover:!border-[#0071E3]";
-  const shadowClass = project.isDark
-    ? "shadow-[0_24px_48px_rgba(0,0,0,0.22)] group-hover:shadow-[0_32px_60px_rgba(0,0,0,0.3)]"
-    : "shadow-[0_18px_40px_rgba(0,0,0,0.10)] group-hover:shadow-[0_26px_52px_rgba(0,0,0,0.16)]";
-
+function FilmstripPlate({ project }: { project: Project }) {
   return (
-    <div
-      className={`relative h-full w-full overflow-hidden rounded-[6px] border transition-[border-color,box-shadow] duration-200 ${hoverBorderClass} ${shadowClass}`}
-      style={{
-        backgroundColor: project.cardBg,
-        borderColor: project.cardBorder,
-        color: project.cardInk,
-      }}
-    >
+    <div className="relative aspect-video h-full w-full overflow-hidden rounded-[2px] border border-[#D2D2D7] bg-[#F5F5F7] transition-colors duration-200 group-hover:border-[#1D1D1F]/30">
       {project.image ? (
-        <>
-          <img
-            src={project.image}
-            alt={project.title}
-            draggable={false}
-            className="h-full w-full object-cover"
-          />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-[#D2D2D7] bg-[#FFFFFF]/95 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#1D1D1F] opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-            <span>{project.index}</span>
-            <span>VIEW</span>
-          </div>
-        </>
+        <img
+          src={project.image}
+          alt={project.title}
+          draggable={false}
+          className="h-full w-full object-cover object-top"
+        />
       ) : (
-        <div className="relative h-full w-full p-2.5 sm:p-3.5">
-          <div
-            className="flex h-full w-full flex-col justify-between border p-2.5 sm:p-3"
-            style={{ borderColor: project.cardBorder }}
-          >
-            <div className="flex items-center justify-between gap-2 whitespace-nowrap font-mono text-[9.5px] uppercase tracking-[0.08em] max-sm:text-[8.5px]">
-              <span className="shrink-0 font-medium">{project.index}</span>
-              <span
-                className="shrink-0 text-right"
-                style={{ color: project.cardMuted }}
-              >
-                {project.shortPlatform}
+        <div className="relative h-full w-full bg-[#1D1D1F] p-2.5 text-[#FFFFFF] sm:p-3.5">
+          <div className="flex h-full w-full flex-col justify-between border border-[#3A3A3C] p-2.5 sm:p-3.5">
+            <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.12em] max-sm:text-[8px]">
+              <span className="font-medium text-[#FFFFFF]">
+                {project.index}
               </span>
+              <span className="text-[#86868B]">{project.shortPlatform}</span>
             </div>
 
-            <div className="flex flex-1 flex-col items-center justify-center px-1 text-center">
-              <span
-                className="mb-2 block h-px w-6 sm:mb-2.5 sm:w-7"
-                style={{ backgroundColor: project.cardBorder }}
-              />
-              <span
-                className={`whitespace-nowrap font-serif text-[clamp(1.3rem,4.6vw,1.75rem)] font-normal leading-[0.98] tracking-[-0.02em] sm:text-[clamp(1rem,1.85vw,1.9rem)] ${
-                  isItalic ? "italic" : ""
-                }`}
-              >
-                {project.shortMark}
+            <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
+              <span className="mb-2 block h-px w-7 bg-[#3A3A3C]" />
+              <span className="font-serif text-[clamp(1.35rem,2.3vw,2.15rem)] font-normal leading-[1] tracking-[-0.02em] text-[#FFFFFF]">
+                {project.title}
               </span>
-              <span
-                className="mt-2 block h-px w-6 sm:mt-2.5 sm:w-7"
-                style={{ backgroundColor: project.cardBorder }}
-              />
+              <span className="mt-2 block h-px w-7 bg-[#3A3A3C]" />
             </div>
 
-            <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.1em] sm:text-[9px]">
-              <span style={{ color: project.cardMuted }}>{project.year}</span>
-              <span className="font-medium transition-opacity duration-200 group-hover:opacity-75">
-                VIEW
-              </span>
+            <div className="flex items-center justify-between font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#86868B] max-sm:text-[7.5px]">
+              <span>{project.year}</span>
+              <span>CASE RECORD</span>
             </div>
           </div>
         </div>
@@ -553,33 +353,54 @@ export default function EditorialStage({
   onExploreWork,
   prefersReduced,
 }: EditorialStageProps) {
+  const { scrollTo } = useSmoothScroll();
   const storyRef = useRef<HTMLElement | null>(null);
   const heroOverlayRef = useRef<HTMLDivElement | null>(null);
   const heroBlockRef = useRef<HTMLDivElement | null>(null);
   const heroBottomRef = useRef<number>(0);
   const heroCtaRef = useRef<HTMLDivElement | null>(null);
-  const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const practiceRef = useRef<HTMLDivElement | null>(null);
-  const practiceWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const practiceSubRef = useRef<HTMLDivElement | null>(null);
+  const mobileHeroMetaRef = useRef<HTMLDivElement | null>(null);
+
+  const slotRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const galleryTopRef = useRef<HTMLDivElement | null>(null);
   const captionWrapRef = useRef<HTMLDivElement | null>(null);
-  const captionLinkRef = useRef<HTMLAnchorElement | null>(null);
-  const cap1Ref = useRef<HTMLDivElement | null>(null);
-  const cap2Ref = useRef<HTMLDivElement | null>(null);
-  const cap3Ref = useRef<HTMLDivElement | null>(null);
+  const captionActionRef = useRef<HTMLButtonElement | null>(null);
+  const galleryBottomRef = useRef<HTMLDivElement | null>(null);
+  const progressBarRef = useRef<HTMLSpanElement | null>(null);
 
-  const portalRef = useRef<HTMLDivElement | null>(null);
-  const portalTopWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const portalBotWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const portalRuleRef = useRef<HTMLSpanElement | null>(null);
-  const portalEmblemRef = useRef<HTMLDivElement | null>(null);
-  const portalDimRef = useRef<HTMLDivElement | null>(null);
+  const portalWrapRef = useRef<HTMLDivElement | null>(null);
+  const portalBoxRef = useRef<HTMLDivElement | null>(null);
+  const portalCrossVRef = useRef<HTMLSpanElement | null>(null);
+  const portalCrossHRef = useRef<HTMLSpanElement | null>(null);
+  const portalStampRef = useRef<HTMLDivElement | null>(null);
+  const portalTopTextRef = useRef<HTMLDivElement | null>(null);
+  const portalBottomTextRef = useRef<HTMLDivElement | null>(null);
+  const portalDarkActiveRef = useRef(false);
+  const portalInteractiveRef = useRef(false);
 
-  const [activeArcIndex, setActiveArcIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [heroStateIdx, setHeroStateIdx] = useState(0);
-  const hoverIdxRef = useRef(-1);
-  const lastArcIdxRef = useRef(0);
+  const [portalInteractive, setPortalInteractive] = useState(false);
+
+  const hoverSlotRef = useRef(-1);
+  const activeIdxRef = useRef(0);
+  const activeFloatRef = useRef(0);
+  const rawPRef = useRef(0);
   const heroVisibleRef = useRef(true);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const scrollToCard = useCallback(
+    (index: number) => {
+      const clampedIdx = clamp(index, 0, LAST_INDEX);
+      const storyEl = storyRef.current;
+      if (!storyEl) return;
+      const span = Math.max(1, storyEl.offsetHeight - window.innerHeight);
+      const targetP =
+        SWEEP_START + (clampedIdx / LAST_INDEX) * (SWEEP_END - SWEEP_START);
+      scrollTo(storyEl.offsetTop + span * targetP);
+    },
+    [scrollTo]
+  );
 
   useEffect(() => {
     if (prefersReduced) {
@@ -593,22 +414,6 @@ export default function EditorialStage({
     }, 3800);
     return () => window.clearInterval(id);
   }, [prefersReduced]);
-
-  const animateCaption = useCallback((dir: number) => {
-    const fromY = dir >= 0 ? "105%" : "-105%";
-    [cap1Ref.current, cap2Ref.current, cap3Ref.current].forEach((el, idx) => {
-      if (!el || typeof el.animate !== "function") return;
-      el.animate(
-        [{ transform: `translateY(${fromY})` }, { transform: "translateY(0%)" }],
-        {
-          duration: 560,
-          delay: idx * 38,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-          fill: "both",
-        }
-      );
-    });
-  }, []);
 
   const measureHeroBottom = useCallback(() => {
     const el = heroBlockRef.current;
@@ -661,10 +466,10 @@ export default function EditorialStage({
     const initSpan = Math.max(1, storyEl.offsetHeight - window.innerHeight);
     const initRawP = clamp((sy - initStoryTop) / initSpan, 0, 1);
 
-    const cardP = new Float32Array(6);
-    cardP.fill(initRawP);
-    const hoverPulls = new Float32Array(6);
-    const mountStart = performance.now();
+    let trackFloat = seg(initRawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
+    const hoverPulls = new Float32Array(VISUAL_SLOTS.length);
+    let introElapsed = 0;
+    let introFinished = initRawP >= 0.04;
     let lastTime = 0;
     let rafId = 0;
 
@@ -674,13 +479,23 @@ export default function EditorialStage({
       lastTime = now;
 
       const targetY = window.scrollY;
-      const metrics = getLayoutMetrics(
+      const metrics = getFilmstripMetrics(
         window.innerWidth,
         window.innerHeight,
         heroBottomRef.current
       );
-      const { Hh, isMobile, isCompact, cw, ch } = metrics;
-      const isTouchLike = isCompact || coarsePointer;
+      const {
+        W,
+        Hh,
+        isMobile,
+        cardW,
+        cardH,
+        gap,
+        startScale,
+        startCenterY,
+        galleryCenterY,
+      } = metrics;
+      const isTouchLike = isMobile || W < 1024 || coarsePointer;
 
       sy = damp(sy, targetY, isTouchLike ? 13 : 10, dt);
       if (Math.abs(targetY - sy) < 0.25) sy = targetY;
@@ -689,321 +504,452 @@ export default function EditorialStage({
       const storyTop = rect.top + targetY;
       const storySpan = Math.max(1, storyEl.offsetHeight - Hh);
       const rawP = clamp((sy - storyTop) / storySpan, 0, 1);
-      heroVisibleRef.current = rawP <= 0.1;
+      rawPRef.current = rawP;
+      heroVisibleRef.current = rawP <= 0.08;
 
-      // 1. Hero Header lifts and fades softly from pixel 1 inside the sticky stage (0.00 -> 0.12)
+      // Hero lifts and fades softly on pixel 1 (0.00 -> 0.12)
       const heroOverlay = heroOverlayRef.current;
       if (heroOverlay) {
         const heroExit = smoothstep(seg(rawP, 0.0, 0.12));
         heroOverlay.style.opacity = (1 - heroExit).toFixed(3);
-        heroOverlay.style.transform = `translate3d(0, ${(-36 * heroExit).toFixed(
+        heroOverlay.style.transform = `translate3d(0, ${(-40 * heroExit).toFixed(
           1
         )}px, 0) scale(${(1 - 0.025 * heroExit).toFixed(4)})`;
         heroOverlay.style.visibility = heroExit >= 0.999 ? "hidden" : "visible";
       }
       if (heroCtaRef.current) {
-        heroCtaRef.current.style.pointerEvents = rawP < 0.08 ? "auto" : "none";
+        heroCtaRef.current.style.pointerEvents = rawP < 0.05 ? "auto" : "none";
       }
 
-      const elapsedSec = (now - mountStart) / 1000;
+      // Filmstrip glides up to dead center (0.00 -> 0.14)
+      const stripLift = smoothstep(seg(rawP, 0.0, 0.14));
+      const stripCenterY = lerp(startCenterY, galleryCenterY, stripLift);
+      const stripScale = lerp(startScale, 1.0, stripLift);
+      const stepX = (cardW + gap) * stripScale;
 
-      const cardsDisabled = rawP > 0.83;
-      const sweepGlobal = seg(rawP, 0.5, 0.82) * 5;
-      const nearestArc = clamp(Math.round(sweepGlobal), 0, 5);
-
-      if (nearestArc !== lastArcIdxRef.current) {
-        const dir = nearestArc >= lastArcIdxRef.current ? 1 : -1;
-        lastArcIdxRef.current = nearestArc;
-        setActiveArcIndex(nearestArc);
-        animateCaption(dir);
+      if (mobileHeroMetaRef.current) {
+        mobileHeroMetaRef.current.style.top = `${(startCenterY + cardH / 2 + 18).toFixed(1)}px`;
+        mobileHeroMetaRef.current.style.display = Hh < 700 ? "none" : "block";
       }
 
-      for (let i = 0; i < 6; i++) {
-        const el = cardRefs.current[i];
+      // Horizontal sweep (0.15 -> 0.72)
+      const targetFloat = seg(rawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
+      trackFloat = damp(trackFloat, targetFloat, isTouchLike ? 11 : 8.5, dt);
+      if (Math.abs(targetFloat - trackFloat) < 0.0004) {
+        trackFloat = targetFloat;
+      }
+      activeFloatRef.current = trackFloat;
+
+      const nearestIdx = clamp(Math.round(trackFloat), 0, LAST_INDEX);
+      if (nearestIdx !== activeIdxRef.current) {
+        activeIdxRef.current = nearestIdx;
+        setActiveIndex(nearestIdx);
+      }
+
+      // Black Portal expansion (0.74 -> 0.88) wired directly from the center 16:9 frame
+      const pPortal = easeInOutCubic(seg(rawP, PORTAL_START, PORTAL_END));
+      const portalFadeIn = smoothstep(seg(rawP, PORTAL_START, 0.81));
+      const centerCardFadeOut = smoothstep(seg(rawP, 0.75, 0.83));
+      const flanksFadeOut = smoothstep(seg(rawP, PORTAL_START, 0.81));
+
+      if (!introFinished) {
+        introElapsed += dt * (rawP > 0.025 ? 3.2 : 1);
+        if (introElapsed >= 1.57) {
+          introFinished = true;
+        }
+      }
+
+      for (let s = 0; s < VISUAL_SLOTS.length; s++) {
+        const el = slotRefs.current[s];
         if (!el) continue;
 
-        const cardLambda = Math.max(5.4, 7.5 - i * 0.35);
-        cardP[i] = damp(cardP[i], rawP, cardLambda, dt);
-        if (Math.abs(rawP - cardP[i]) < 0.0002) cardP[i] = rawP;
-        const cp = cardP[i];
+        const slot = VISUAL_SLOTS[s];
+        const d = Math.abs(slot - trackFloat);
+        const eased = smoothstep(clamp(d / 0.85, 0, 1));
 
-        // Balanced editorial runway: immediate pixel-1 scatter, generous dwell on each beat
-        const pScat = smoothstep(seg(cp, 0.0, 0.16));
-        const pPile = eIO(seg(cp, 0.3, 0.42));
-        const pArc = eIO(seg(cp, 0.42, 0.5));
-        const pRot = seg(cp, 0.5, 0.82) * 5;
+        const wantsHover = hoverSlotRef.current === s ? 1 : 0;
+        hoverPulls[s] = damp(hoverPulls[s], wantsHover, 12, dt);
+        const hp = hoverPulls[s];
 
-        const poseFan = fanPose(i, metrics);
-        const poseScat = scatPose(i, metrics);
-        const posePile = pilePose(i, metrics);
-        const poseArc = arcPose(i, metrics, pRot);
+        const baseGray = eased * 100;
+        const gray = lerp(baseGray, Math.min(baseGray, 25), hp);
+        const baseOpacity = lerp(1, 0.85, eased);
+        let opacity = lerp(baseOpacity, Math.max(baseOpacity, 0.96), hp);
+        let cardScale = stripScale * lerp(1, 0.985, eased);
 
-        let pose = lerpPose(poseFan, poseScat, pScat);
-        pose = lerpPose(pose, posePile, pPile);
-        pose = lerpPose(pose, poseArc, pArc);
+        let xCenter = W / 2 + (slot - trackFloat) * stepX;
+        let yCenter = stripCenterY;
 
-        const orderIdx = MOUNT_ORDER.indexOf(i);
-        const delay = 0.08 + orderIdx * 0.055;
-        const mRaw = clamp((elapsedSec - delay) / 0.65, 0, 1);
-        const mEase = eBack(mRaw);
-        const mountOffsetY = (1 - mEase) * (Hh * 0.42);
+        if (rawP > PORTAL_START) {
+          if (slot === LAST_INDEX) {
+            yCenter = lerp(stripCenterY, Hh / 2, pPortal);
+            cardScale *= lerp(1, 1.18, pPortal);
+            opacity *= 1 - centerCardFadeOut;
+          } else {
+            const dir = Math.sign(slot - trackFloat) || -1;
+            xCenter += dir * W * 0.28 * pPortal;
+            cardScale *= lerp(1, 0.9, pPortal);
+            opacity *= 1 - flanksFadeOut;
+          }
+        }
 
-        const wantsPull = hoverIdxRef.current === i && !cardsDisabled ? 1 : 0;
-        hoverPulls[i] = damp(hoverPulls[i], wantsPull, 12, dt);
-        const pull = hoverPulls[i];
+        const xFinal = xCenter - cardW / 2;
+        const yFinal = yCenter - cardH / 2;
 
-        const yFinal = pose.y + mountOffsetY - pull * 26;
-        const rotFinal = lerp(pose.r, pose.r * 0.5, pull);
-        const scaleFinal = pose.s * (1 + pull * 0.045);
-        const xFinal = pose.x - cw / 2;
-        const topFinal = yFinal - ch / 2;
+        // Smooth right-to-left bending entrance on initial load
+        const waveOrder = clamp(slot + 1, 0, 5);
+        const cardDelay = 0.14 + waveOrder * 0.065;
+        const cardDur = 1.05;
+        const tIntro = introFinished
+          ? 1
+          : clamp((introElapsed - cardDelay) / cardDur, 0, 1);
+        const k = 1 - easeOutQuart(tIntro);
 
-        const inArc = smoothstep(seg(cp, 0.44, 0.5));
-        const arcDist = Math.abs(i - pRot);
-        const arcOpacity =
-          inArc > 0 ? lerp(1, arcDist < 0.75 || pull > 0.2 ? 1 : 0.42, inArc) : 1;
-
-        el.style.width = `${cw.toFixed(1)}px`;
-        el.style.height = `${ch.toFixed(1)}px`;
-        el.style.transform = `translate3d(${xFinal.toFixed(1)}px, ${topFinal.toFixed(
+        let transform = `translate3d(${xFinal.toFixed(1)}px, ${yFinal.toFixed(
           1
-        )}px, 0) rotate(${rotFinal.toFixed(2)}deg) scale(${scaleFinal.toFixed(3)})`;
-        el.style.opacity = (mRaw > 0 ? arcOpacity : 0).toFixed(3);
-        el.style.pointerEvents = cardsDisabled ? "none" : "auto";
+        )}px, 0) scale(${cardScale.toFixed(4)})`;
 
-        const zBase =
-          pull > 0.15
-            ? 95
-            : inArc > 0.2
-              ? Math.round(60 - arcDist * 10)
-              : isMobile && pScat < 0.5
-                ? MOBILE_FAN_Z[i]
-                : 20 + i;
-        el.style.zIndex = String(zBase);
-      }
-
-      // Phase 2 Practice Statement: gently enters 0.09 -> 0.18, holds 0.18 -> 0.28, exits 0.28 -> 0.35
-      const pracEl = practiceRef.current;
-      if (pracEl) {
-        const enter = smoothstep(seg(rawP, 0.09, 0.18));
-        const exit = smoothstep(seg(rawP, 0.28, 0.35));
-        const vis = enter * (1 - exit);
-        const pracY = lerp(18, 0, enter) + lerp(0, -14, exit);
-        pracEl.style.opacity = vis.toFixed(3);
-        pracEl.style.transform = `translate3d(0, ${pracY.toFixed(1)}px, 0)`;
-        pracEl.style.pointerEvents = vis > 0.5 ? "auto" : "none";
-
-        practiceWordRefs.current.forEach((wordEl, idx) => {
-          if (!wordEl) return;
-          const start = idx * 0.05;
-          const wp = smoothstep(clamp((enter - start) / 0.5, 0, 1));
-          const blur = (1 - wp) * 4;
-          wordEl.style.opacity = wp.toFixed(3);
-          wordEl.style.transform = `translate3d(0, ${((1 - wp) * 0.24).toFixed(
-            3
-          )}em, 0)`;
-          wordEl.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
-        });
-
-        const sub = practiceSubRef.current;
-        if (sub) {
-          const sp = smoothstep(seg(rawP, 0.12, 0.2));
-          sub.style.opacity = sp.toFixed(3);
-          sub.style.transform = `translate3d(0, ${((1 - sp) * 14).toFixed(1)}px, 0)`;
-        }
-      }
-
-      // Phase 4 Mask-Slide Caption Stack
-      const capWrap = captionWrapRef.current;
-      if (capWrap) {
-        const cIn = smoothstep(seg(rawP, 0.46, 0.52));
-        const cOut = 1 - smoothstep(seg(rawP, 0.79, 0.83));
-        const cVis = cIn * cOut;
-        capWrap.style.opacity = cVis.toFixed(3);
-        capWrap.style.transform = `translate3d(0, ${((1 - cIn) * 14).toFixed(1)}px, 0)`;
-        if (captionLinkRef.current) {
-          captionLinkRef.current.style.pointerEvents = cVis > 0.5 ? "auto" : "none";
-        }
-      }
-
-      // Phase 5 Center Clip-Path Portal Reveal (0.82 -> 0.96)
-      const portal = portalRef.current;
-      if (portal) {
-        const pSky = eIO(seg(rawP, 0.82, 0.96));
-        if (pSky <= 0.001) {
-          portal.style.visibility = "hidden";
-          portal.style.clipPath = "inset(42% 40% 42% 40%)";
-        } else {
-          portal.style.visibility = "visible";
-          const topB = (1 - pSky) * 42;
-          const sideX = (1 - pSky) * 40;
-          portal.style.clipPath = `inset(${topB.toFixed(2)}% ${sideX.toFixed(
+        if (k > 0.0005) {
+          const introX = W * (isMobile ? 0.36 : 0.24) * k;
+          const introY =
+            (isMobile ? 16 : 26) * Math.sin(k * Math.PI * 0.7) + 14 * k;
+          const introSkewX = -4.5 * Math.pow(k, 0.8);
+          const introRot = 1.5 * k;
+          const introScale = lerp(0.95, 1, 1 - k);
+          const introAlpha = smoothstep(clamp(tIntro / 0.45, 0, 1));
+          opacity *= introAlpha;
+          transform = `translate3d(${(xFinal + introX).toFixed(1)}px, ${(
+            yFinal + introY
+          ).toFixed(1)}px, 0) scale(${(cardScale * introScale).toFixed(
+            4
+          )}) skewX(${introSkewX.toFixed(2)}deg) rotate(${introRot.toFixed(
             2
-          )}% ${topB.toFixed(2)}% ${sideX.toFixed(2)}%)`;
-
-          const textEnter = seg(rawP, 0.87, 0.96);
-          portalTopWordRefs.current.forEach((wEl, idx) => {
-            if (!wEl) return;
-            const wp = smoothstep(clamp((textEnter - idx * 0.1) / 0.55, 0, 1));
-            wEl.style.opacity = wp.toFixed(3);
-            wEl.style.transform = `translate3d(0, ${((1 - wp) * 16).toFixed(
-              1
-            )}px, 0)`;
-            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 4).toFixed(2)}px)` : "none";
-          });
-
-          portalBotWordRefs.current.forEach((wEl, idx) => {
-            if (!wEl) return;
-            const wp = smoothstep(clamp((textEnter - 0.12 - idx * 0.09) / 0.55, 0, 1));
-            wEl.style.opacity = wp.toFixed(3);
-            wEl.style.transform = `translate3d(0, ${((1 - wp) * 16).toFixed(
-              1
-            )}px, 0)`;
-            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 4).toFixed(2)}px)` : "none";
-          });
-
-          if (portalRuleRef.current) {
-            const rp = smoothstep(seg(rawP, 0.85, 0.95));
-            portalRuleRef.current.style.transform = `scaleY(${rp.toFixed(3)})`;
-          }
-
-          if (portalEmblemRef.current) {
-            portalEmblemRef.current.style.opacity = smoothstep(
-              seg(rawP, 0.85, 0.94)
-            ).toFixed(3);
-          }
-
-          if (portalDimRef.current) {
-            const dim = window.innerWidth < 768 ? 0 : smoothstep(seg(rawP, 0.96, 1.0));
-            portalDimRef.current.style.opacity = dim.toFixed(3);
-          }
+          )}deg)`;
         }
+
+        el.style.width = `${cardW.toFixed(1)}px`;
+        el.style.height = `${cardH.toFixed(1)}px`;
+        el.style.transform = transform;
+        el.style.opacity = opacity.toFixed(3);
+        el.style.filter =
+          gray > 0.5 ? `grayscale(${gray.toFixed(1)}%)` : "none";
+        el.style.boxShadow =
+          d < 0.35 && rawP <= PORTAL_START && k < 0.25
+            ? "0 24px 60px rgba(0, 0, 0, 0.11)"
+            : "none";
+        el.style.zIndex = String(d < 0.35 ? 25 : 20 - Math.round(d));
+        el.style.pointerEvents = rawP < 0.75 ? "auto" : "none";
+      }
+
+      // Gallery chrome fades in as strip reaches center (0.09 -> 0.15) and fades out before portal (0.72 -> 0.77)
+      const chromeIn = smoothstep(seg(rawP, 0.09, 0.15));
+      const chromeOut = smoothstep(seg(rawP, 0.72, 0.77));
+      const chromeAlpha = chromeIn * (1 - chromeOut);
+
+      if (galleryTopRef.current) {
+        galleryTopRef.current.style.opacity = chromeAlpha.toFixed(3);
+        galleryTopRef.current.style.transform = `translate3d(0, ${((1 - chromeIn) * 8 - chromeOut * 8).toFixed(1)}px, 0)`;
+        galleryTopRef.current.style.pointerEvents =
+          chromeAlpha > 0.5 ? "auto" : "none";
+      }
+
+      if (captionWrapRef.current) {
+        const capTop = galleryCenterY + cardH / 2 + (isMobile ? 22 : 28);
+        captionWrapRef.current.style.top = `${capTop.toFixed(1)}px`;
+        captionWrapRef.current.style.opacity = chromeAlpha.toFixed(3);
+        captionWrapRef.current.style.transform = `translate3d(0, ${((1 - chromeIn) * 14 + chromeOut * 10).toFixed(1)}px, 0)`;
+      }
+      if (captionActionRef.current) {
+        captionActionRef.current.style.pointerEvents =
+          chromeAlpha > 0.5 ? "auto" : "none";
+      }
+
+      if (galleryBottomRef.current) {
+        galleryBottomRef.current.style.opacity = chromeAlpha.toFixed(3);
+      }
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${(trackFloat / LAST_INDEX).toFixed(4)})`;
+      }
+
+      // Obsidian portal geometry & interior choreography
+      const boxW = lerp(cardW, W, pPortal);
+      const boxH = lerp(cardH, Hh, pPortal);
+      const boxX = lerp(W / 2 - cardW / 2, 0, pPortal);
+      const boxY = lerp(galleryCenterY - cardH / 2, 0, pPortal);
+      const boxRadius = lerp(2, 0, pPortal);
+
+      const isPortalInteractive = rawP >= 0.84 && portalFadeIn > 0.85;
+      if (isPortalInteractive !== portalInteractiveRef.current) {
+        portalInteractiveRef.current = isPortalInteractive;
+        setPortalInteractive(isPortalInteractive);
+      }
+
+      if (portalWrapRef.current) {
+        if (rawP <= PORTAL_START + 0.0005) {
+          portalWrapRef.current.style.opacity = "0";
+          portalWrapRef.current.style.visibility = "hidden";
+          portalWrapRef.current.style.pointerEvents = "none";
+        } else {
+          portalWrapRef.current.style.opacity = "1";
+          portalWrapRef.current.style.visibility = "visible";
+          portalWrapRef.current.style.pointerEvents = isPortalInteractive
+            ? "auto"
+            : "none";
+        }
+      }
+
+      if (portalBoxRef.current) {
+        portalBoxRef.current.style.width = `${boxW.toFixed(1)}px`;
+        portalBoxRef.current.style.height = `${boxH.toFixed(1)}px`;
+        portalBoxRef.current.style.transform = `translate3d(${boxX.toFixed(1)}px, ${boxY.toFixed(1)}px, 0)`;
+        portalBoxRef.current.style.borderRadius = `${boxRadius.toFixed(2)}px`;
+        portalBoxRef.current.style.opacity = portalFadeIn.toFixed(3);
+        portalBoxRef.current.style.borderColor =
+          pPortal > 0.96 ? "rgba(44, 44, 46, 0)" : "rgba(44, 44, 46, 1)";
+      }
+
+      const crossP = smoothstep(seg(rawP, 0.83, 0.9));
+      if (portalCrossVRef.current) {
+        portalCrossVRef.current.style.opacity = crossP.toFixed(3);
+        portalCrossVRef.current.style.transform = `translate3d(-50%, 0, 0) scaleY(${crossP.toFixed(4)})`;
+      }
+      if (portalCrossHRef.current) {
+        portalCrossHRef.current.style.opacity = crossP.toFixed(3);
+        portalCrossHRef.current.style.transform = `translate3d(0, -50%, 0) scaleX(${crossP.toFixed(4)})`;
+      }
+
+      const stampP = smoothstep(seg(rawP, 0.84, 0.9));
+      if (portalStampRef.current) {
+        portalStampRef.current.style.opacity = stampP.toFixed(3);
+        portalStampRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${lerp(0.94, 1, stampP).toFixed(4)})`;
+      }
+
+      const topTextP = smoothstep(seg(rawP, 0.85, 0.92));
+      if (portalTopTextRef.current) {
+        portalTopTextRef.current.style.opacity = topTextP.toFixed(3);
+        portalTopTextRef.current.style.transform = `translate3d(0, ${lerp(18, 0, topTextP).toFixed(1)}px, 0)`;
+      }
+
+      const bottomTextP = smoothstep(seg(rawP, 0.87, 0.94));
+      if (portalBottomTextRef.current) {
+        portalBottomTextRef.current.style.opacity = bottomTextP.toFixed(3);
+        portalBottomTextRef.current.style.transform = `translate3d(0, ${lerp(18, 0, bottomTextP).toFixed(1)}px, 0)`;
+      }
+
+      // Navbar dark surface sync on edge transitions
+      const navH = W < 768 ? 64 : 72;
+      const isPortalDark = rawP >= 0.82 && boxY <= navH && portalFadeIn > 0.75;
+      if (isPortalDark !== portalDarkActiveRef.current) {
+        portalDarkActiveRef.current = isPortalDark;
+        if (isPortalDark) {
+          storyEl.setAttribute("data-theme", "dark");
+        } else {
+          storyEl.removeAttribute("data-theme");
+        }
+        window.dispatchEvent(new Event("serif-surface-sync"));
       }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [animateCaption, prefersReduced]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      storyEl.removeAttribute("data-theme");
+      if (portalDarkActiveRef.current) {
+        portalDarkActiveRef.current = false;
+        window.dispatchEvent(new Event("serif-surface-sync"));
+      }
+      if (portalInteractiveRef.current) {
+        portalInteractiveRef.current = false;
+        setPortalInteractive(false);
+      }
+    };
+  }, [prefersReduced]);
 
-  const activeProject = PROJECTS[activeArcIndex];
+  const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (e: TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const p = rawPRef.current;
+      if (p < 0.08 || p > 0.76) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        const nextIdx =
+          dx < 0 ? activeIdxRef.current + 1 : activeIdxRef.current - 1;
+        scrollToCard(nextIdx);
+      }
+    },
+    [scrollToCard]
+  );
+
+  const activeProject = PROJECTS[activeIndex];
+  const activeCountLabel = String(activeIndex + 1).padStart(2, "0");
+  const totalCountLabel = String(PROJECT_COUNT).padStart(2, "0");
   const activeHero = HERO_STATES[prefersReduced ? 0 : heroStateIdx];
   const HeroBadgeIcon = activeHero.Icon;
 
   if (prefersReduced) {
     const ReducedIcon = HERO_STATES[0].Icon;
     return (
-      <section
-        id="story"
-        className="w-full bg-[#FFFFFF] px-5 pb-20 pt-32 sm:px-8 lg:px-12"
-      >
-        <div className="mx-auto max-w-[1440px]">
-          <div className="mx-auto max-w-5xl text-center">
-            <span className="inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9.5px] max-sm:tracking-[0.11em]">
-              <span className="sm:hidden">MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS</span>
-              <span className="hidden sm:inline">
-                MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL STOREFRONTS
-              </span>
-            </span>
-            <h1 className="hero-headline-size mt-3 font-sans font-semibold tracking-[-0.04em] text-[#1D1D1F]">
-              <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
-                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                  We build
+      <>
+        <section
+          id="story"
+          className="w-full bg-[#FFFFFF] px-6 pb-20 pt-28 sm:px-10 lg:px-14"
+        >
+          <div className="mx-auto max-w-[1440px]">
+            <div className="mx-auto max-w-5xl text-center">
+              <span className="inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9.5px] max-sm:tracking-[0.11em]">
+                <span className="sm:hidden">
+                  MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
                 </span>
-                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                  {HERO_STATES[0].noun}
+                <span className="hidden sm:inline">
+                  MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
+                  STOREFRONTS
                 </span>
               </span>
-              <span className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
-                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                  that
+              <h1 className="mt-3 font-sans text-[clamp(2.05rem,8.8vw,2.85rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.5rem,4.7vw,4.35rem)]">
+                <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                    We build
+                  </span>
+                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                    {HERO_STATES[0].noun}
+                  </span>
                 </span>
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-[0.94em] w-[0.94em] shrink-0 -rotate-[6deg] items-center justify-center overflow-hidden rounded-[0.22em] text-[#FFFFFF] shadow-[0_10px_24px_rgba(0,0,0,0.14)]"
-                  style={{ backgroundColor: HERO_STATES[0].badgeBg }}
+                <span className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                    that
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-[0.94em] w-[0.94em] shrink-0 -rotate-[6deg] items-center justify-center overflow-hidden rounded-[0.22em] text-[#FFFFFF] shadow-[0_10px_24px_rgba(0,0,0,0.14)]"
+                    style={{ backgroundColor: HERO_STATES[0].badgeBg }}
+                  >
+                    <ReducedIcon
+                      className="h-[0.52em] w-[0.52em]"
+                      strokeWidth={2.2}
+                    />
+                  </span>
+                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                    {HERO_STATES[0].outcome}
+                  </span>
+                </span>
+              </h1>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-5">
+                <button
+                  type="button"
+                  data-cursor="link"
+                  onClick={onOpenInquiry}
+                  className="inline-flex h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
                 >
-                  <ReducedIcon className="h-[0.52em] w-[0.52em]" strokeWidth={2.2} />
-                </span>
-                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                  {HERO_STATES[0].outcome}
-                </span>
+                  <span>Book a call</span>
+                  <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  data-cursor="link"
+                  onClick={onExploreWork}
+                  className="inline-flex h-[46px] cursor-pointer items-center justify-center rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F]"
+                >
+                  Explore selected work
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-16 flex items-center justify-between border-b border-[#D2D2D7] pb-4">
+              <span className="flex items-baseline gap-1.5 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
+                <span>Archive</span>
+                <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
+                  ({totalCountLabel})
+                </sup>
               </span>
-            </h1>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-5">
-              <button
-                type="button"
+              <TransitionLink
+                href="/work"
                 data-cursor="link"
-                onClick={onOpenInquiry}
-                className="inline-flex h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
+                className="whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F]"
               >
-                <span>Book a call</span>
-                <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                data-cursor="link"
-                onClick={onExploreWork}
-                className="inline-flex h-[46px] cursor-pointer items-center justify-center rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F]"
-              >
-                Explore selected work
-              </button>
+                Full Archive &rarr;
+              </TransitionLink>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+              {PROJECTS.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  data-cursor="open"
+                  onClick={(e) =>
+                    onSelectProject(
+                      project,
+                      e.currentTarget.getBoundingClientRect()
+                    )
+                  }
+                  className="group w-full cursor-pointer text-left"
+                >
+                  <FilmstripPlate project={project} />
+                  <div className="mt-3 flex items-baseline justify-between gap-4">
+                    <span className="font-serif text-[22px] text-[#1D1D1F] transition-colors duration-200 group-hover:text-[#0071E3]">
+                      {project.title}
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
+                      {project.index} / {project.year}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[12.5px] text-[#86868B]">
+                    {project.role}
+                  </p>
+                </button>
+              ))}
             </div>
           </div>
+        </section>
 
-          <div className="mt-14 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            {PROJECTS.map((project, idx) => (
-              <button
-                key={project.id}
-                type="button"
-                data-cursor="open"
-                onClick={(e) =>
-                  onSelectProject(project, e.currentTarget.getBoundingClientRect())
-                }
-                className="group aspect-[3/4] w-full cursor-pointer text-left"
-              >
-                <CardPlate project={project} idx={idx} />
-              </button>
-            ))}
+        <section
+          data-theme="dark"
+          data-surface="dark"
+          className="relative min-h-[72svh] w-full overflow-hidden bg-[#000000]"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-1/2 top-0 w-px -translate-x-1/2 bg-[#2C2C2E]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#2C2C2E]"
+          />
+
+          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#FFFFFF]">
+            SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;MUMBAI
           </div>
 
-          <div className="mt-6 flex justify-center">
-            <Link
-              href="/work"
-              data-cursor="link"
-              className="inline-flex items-center gap-1.5 border-b border-[#D2D2D7] pb-0.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6E73] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
-            >
-              <span>View full archive &amp; process</span>
-              <span aria-hidden="true">&rarr;</span>
-            </Link>
-          </div>
-
-          <div className="mt-20 border-y border-[#D2D2D7] py-16 text-center">
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#86868B]">
-              THE PRACTICE
-            </span>
-            <h2 className="mt-4 font-serif text-[clamp(2.2rem,4.4vw,4.2rem)] leading-[1.06] text-[#1D1D1F]">
-              <span className="text-[#86868B]">No packages. No presets.</span>
-              <br />
-              Only what your brand needs.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl font-sans text-[15px] tracking-[-0.015em] text-[#6E6E73]">
-              Shopify OS 2.0 storefronts, Vercel B2B builds, identity systems,
-              and post-launch growth.
+          <div className="absolute left-6 top-[20svh] sm:left-[clamp(32px,5.5vw,88px)] sm:top-[clamp(112px,20svh,196px)]">
+            <p className="font-serif text-[clamp(2.2rem,9.5vw,3rem)] font-normal leading-[1.02] tracking-[-0.025em] sm:text-[clamp(2.8rem,5.2vw,4.75rem)]">
+              <span className="text-[#86868B]">Not just </span>
+              <span className="text-[#FFFFFF]">visuals.</span>
             </p>
-            <button
-              type="button"
-              data-cursor="link"
-              onClick={onOpenInquiry}
-              className="mt-7 inline-flex h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#000000] px-6 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
-            >
-              <span>Start a Project</span>
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-            </button>
           </div>
-        </div>
-      </section>
+
+          <div className="absolute bottom-[16svh] right-6 text-right sm:bottom-[clamp(56px,13svh,132px)] sm:right-[clamp(32px,5.5vw,88px)]">
+            <p className="font-serif text-[clamp(2.2rem,9.5vw,3rem)] font-normal leading-[1.02] tracking-[-0.025em] sm:text-[clamp(2.8rem,5.2vw,4.75rem)]">
+              <span className="text-[#FFFFFF]">Systems </span>
+              <span className="text-[#86868B]">built to </span>
+              <span className="text-[#FFFFFF]">run.</span>
+            </p>
+          </div>
+        </section>
+      </>
     );
   }
 
@@ -1013,30 +959,35 @@ export default function EditorialStage({
       ref={storyRef}
       className="relative h-[490vh] w-full bg-[#FFFFFF] max-lg:h-[420vh]"
     >
-      {/* Sticky Viewport Stage (Hero Header lives INSIDE so scroll drives exit from pixel 1) */}
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#FFFFFF]">
-        {/* Hero Header Overlay */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#FFFFFF]"
+      >
+        {/* Morphing Hero Overlay (glides out smoothly on pixel 1) */}
         <div
           ref={heroOverlayRef}
-          className="pointer-events-none absolute inset-0 z-10 h-full w-full will-change-transform"
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full will-change-transform"
         >
-          {/* Center Hero Typography Block */}
           <div
             ref={heroBlockRef}
-            className="hero-block-pos absolute inset-x-0 flex flex-col items-center px-4 text-center sm:px-5"
+            className="absolute inset-x-0 top-[clamp(80px,10svh,114px)] flex flex-col items-center px-4 text-center sm:px-5"
           >
             <div className="overflow-hidden">
               <span className="hero-mask-enter inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9.5px] max-sm:tracking-[0.11em]">
-                <span className="sm:hidden">MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS</span>
+                <span className="sm:hidden">
+                  MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
+                </span>
                 <span className="hidden sm:inline">
-                  MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL STOREFRONTS
+                  MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
+                  STOREFRONTS
                 </span>
               </span>
             </div>
 
             <div className="mt-3 overflow-visible pb-1">
               <h1
-                className="hero-mask-enter hero-headline-size font-sans font-semibold tracking-[-0.04em] text-[#1D1D1F]"
+                className="hero-mask-enter font-sans text-[clamp(2.3rem,9.4vw,3.1rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.5rem,4.7vw,4.35rem)]"
                 style={{ animationDelay: "0.08s" }}
               >
                 <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
@@ -1060,235 +1011,370 @@ export default function EditorialStage({
               </h1>
             </div>
 
+            <div className="mt-3 overflow-hidden sm:mt-3.5">
+              <p
+                className="hero-mask-enter max-w-[34ch] font-sans text-[13.5px] leading-[1.5] text-[#6E6E73] sm:max-w-[46ch] sm:text-[14.5px]"
+                style={{ animationDelay: "0.16s" }}
+              >
+                Editorial Shopify storefronts, B2B web apps, and brand systems
+                crafted in Mumbai.
+              </p>
+            </div>
+
             <div
               ref={heroCtaRef}
-              className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-5"
+              className="mt-5 overflow-hidden py-1.5 max-md:mt-4"
               style={{ pointerEvents: "auto" }}
             >
-              <button
-                type="button"
-                data-cursor="link"
-                onClick={onOpenInquiry}
-                className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
+              <div
+                className="hero-mask-enter flex flex-wrap items-center justify-center gap-3"
+                style={{ animationDelay: "0.24s" }}
               >
-                <span>Book a call</span>
-                <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                data-cursor="link"
-                onClick={onExploreWork}
-                className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
-              >
-                Explore selected work
-              </button>
-            </div>
-          </div>
-
-          {/* Compact-viewport scroll cue anchored at bottom */}
-          <div className="hero-compact-only absolute inset-x-0 bottom-6 items-center justify-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B] sm:bottom-8">
-            <span>SCROLL TO EXPLORE</span>
-            <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
-          </div>
-        </div>
-        {/* The 6 Physical Project Cards */}
-        {PROJECTS.map((project, idx) => (
-          <button
-            key={project.id}
-            ref={(el) => {
-              cardRefs.current[idx] = el;
-            }}
-            type="button"
-            data-cursor="open"
-            aria-label={`Open case study for ${project.title}`}
-            onPointerEnter={() => {
-              hoverIdxRef.current = idx;
-            }}
-            onPointerLeave={() => {
-              if (hoverIdxRef.current === idx) hoverIdxRef.current = -1;
-            }}
-            onClick={(e) => {
-              onSelectProject(project, e.currentTarget.getBoundingClientRect());
-            }}
-            className="group absolute left-0 top-0 cursor-pointer will-change-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3]"
-            style={{ opacity: 0, transformOrigin: "50% 50%" }}
-          >
-            <CardPlate project={project} idx={idx} />
-          </button>
-        ))}
-
-        {/* Phase 2: Practice Statement on #FFFFFF */}
-        <div
-          ref={practiceRef}
-          className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center"
-          style={{ opacity: 0 }}
-        >
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#86868B]">
-            THE PRACTICE
-          </span>
-
-          <h2 className="mt-4 max-w-[18ch] font-serif text-[clamp(2.1rem,4.4vw,4.2rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1D1F]">
-            {PRACTICE_WORDS.map((word, idx) => (
-              <span key={`${word.text}-${idx}`}>
-                <span
-                  ref={(el) => {
-                    practiceWordRefs.current[idx] = el;
-                  }}
-                  className={`word-reveal ${
-                    word.muted ? "text-[#86868B]" : "text-[#1D1D1F]"
-                  }`}
-                  style={{ opacity: 0 }}
+                <button
+                  type="button"
+                  data-cursor="link"
+                  onClick={onOpenInquiry}
+                  className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
                 >
-                  {word.text}
-                </span>
-                {word.breakAfter ? <br /> : " "}
-              </span>
-            ))}
-          </h2>
-
-          <div
-            ref={practiceSubRef}
-            className="mt-5 flex flex-col items-center"
-            style={{ opacity: 0 }}
-          >
-            <p className="max-w-[42ch] font-sans text-[14px] leading-[1.55] tracking-[-0.015em] text-[#6E6E73] sm:max-w-[46ch] sm:text-[15px]">
-              Shopify OS 2.0 storefronts, Vercel B2B builds, identity systems,
-              and post-launch growth.
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-y border-[#D2D2D7] px-4 py-2 font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#6E6E73] sm:text-[10px]">
-              <span>01 Brand Direction</span>
-              <span aria-hidden="true">/</span>
-              <span>02 UI &amp; UX</span>
-              <span aria-hidden="true">/</span>
-              <span>03 Web &amp; Search</span>
+                  <span>Book a call</span>
+                  <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  data-cursor="link"
+                  onClick={onExploreWork}
+                  className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
+                >
+                  Explore selected work
+                </button>
+              </div>
             </div>
+          </div>
 
-            <button
-              type="button"
-              data-cursor="link"
-              onClick={onOpenInquiry}
-              className="mt-6 inline-flex h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#000000] px-6 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] sm:mt-7"
+          {/* Mobile Active Case Readout right below the 16:9 strip */}
+          <div
+            ref={mobileHeroMetaRef}
+            className="absolute inset-x-0 sm:hidden"
+            style={{ display: "block" }}
+          >
+            <div className="mx-auto w-[86vw] overflow-hidden">
+              <div
+                className="hero-mask-enter border-t border-[#D2D2D7] pt-3.5 text-left"
+                style={{ animationDelay: "0.32s" }}
+              >
+                <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
+                  <span>01 / {totalCountLabel}</span>
+                  <span>{PROJECTS[0].platform.toUpperCase()}</span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-3">
+                  <span className="font-serif text-[26px] font-normal leading-[1.06] text-[#1D1D1F]">
+                    {PROJECTS[0].title}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] text-[#86868B]">
+                    {PROJECTS[0].year}
+                  </span>
+                </div>
+                <p className="mt-1 text-[13px] text-[#6E6E73]">
+                  {PROJECTS[0].role}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Architectural Strip */}
+          <div className="absolute inset-x-6 bottom-5 overflow-hidden sm:inset-x-10 sm:bottom-6 lg:inset-x-14">
+            <div
+              className="hero-mask-enter"
+              style={{ animationDelay: "0.34s" }}
             >
-              <span>Start a Project</span>
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-            </button>
+              {/* Mobile capability bar + scroll cue */}
+              <div className="sm:hidden">
+                <div className="flex items-center justify-between border-y border-[#D2D2D7] py-2.5 font-mono text-[9px] uppercase tracking-[0.11em] text-[#6E6E73]">
+                  <span>01 SHOPIFY</span>
+                  <span>02 NEXT.JS</span>
+                  <span>03 IDENTITY</span>
+                </div>
+                <div className="mt-3 flex items-center justify-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B]">
+                  <span>SCROLL TO EXPLORE</span>
+                  <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
+                </div>
+              </div>
+
+              {/* Desktop bottom bar */}
+              <div className="hidden items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B] sm:flex">
+                <span>
+                  01 / {totalCountLabel} &middot; {PROJECTS[0].title}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span>SCROLL TO EXPLORE</span>
+                  <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
+                </span>
+                <span>MUMBAI, IN</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Phase 4: Mask-Slide Caption Stack beneath Sweeping Arc */}
+        {/* Top Gallery Bar (fades in as filmstrip lifts to center) */}
+        <div
+          ref={galleryTopRef}
+          className="absolute inset-x-0 top-[92px] z-20 flex items-center justify-between px-6 max-md:top-[78px] sm:px-10 lg:px-14"
+          style={{ opacity: 0, pointerEvents: "none" }}
+        >
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
+              Archive
+            </span>
+            <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
+              ({activeCountLabel}/{totalCountLabel})
+            </sup>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-cursor="link"
+                aria-label="Previous project"
+                disabled={activeIndex === 0}
+                onClick={() => scrollToCard(activeIndex - 1)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F] disabled:cursor-default disabled:opacity-35"
+              >
+                <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+              </button>
+              <button
+                type="button"
+                data-cursor="link"
+                aria-label="Next project"
+                disabled={activeIndex === LAST_INDEX}
+                onClick={() => scrollToCard(activeIndex + 1)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F] disabled:cursor-default disabled:opacity-35"
+              >
+                <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+              </button>
+            </div>
+
+            <span className="hidden text-[#D2D2D7] sm:inline">/</span>
+
+            <TransitionLink
+              href="/work"
+              data-cursor="link"
+              className="hidden whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F] sm:inline-flex"
+            >
+              Full Archive &rarr;
+            </TransitionLink>
+          </div>
+        </div>
+
+        {/* Circular-Flanked 16:9 Horizontal Filmstrip */}
+        {VISUAL_SLOTS.map((slot, s) => {
+          const projectIdx = wrapIndex(slot);
+          const project = PROJECTS[projectIdx];
+          return (
+            <button
+              key={`slot-${slot}`}
+              ref={(el) => {
+                slotRefs.current[s] = el;
+              }}
+              type="button"
+              data-cursor="open"
+              aria-label={
+                slot === activeIndex
+                  ? `Open case study for ${project.title}`
+                  : `Center ${project.title}`
+              }
+              onPointerEnter={() => {
+                hoverSlotRef.current = s;
+              }}
+              onPointerLeave={() => {
+                if (hoverSlotRef.current === s) hoverSlotRef.current = -1;
+              }}
+              onClick={(e) => {
+                if (Math.abs(slot - activeFloatRef.current) < 0.35) {
+                  onSelectProject(
+                    project,
+                    e.currentTarget.getBoundingClientRect()
+                  );
+                } else {
+                  scrollToCard(projectIdx);
+                }
+              }}
+              className="group absolute left-0 top-0 cursor-pointer will-change-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3]"
+              style={{ transformOrigin: "50% 50%", opacity: 0 }}
+            >
+              <FilmstripPlate project={project} />
+            </button>
+          );
+        })}
+
+        {/* Centered Editorial Caption Directly Below Active 16:9 Card */}
         <div
           ref={captionWrapRef}
-          className="pointer-events-none absolute inset-x-0 bottom-[10svh] z-30 flex flex-col items-center px-6 text-center xl:bottom-[8%]"
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-6 text-center"
           style={{ opacity: 0 }}
         >
-          <div className="overflow-hidden pb-0.5">
-            <div
-              ref={cap1Ref}
-              className="font-serif text-[32px] font-normal leading-[1.08] tracking-[-0.015em] text-[#1D1D1F] max-md:text-[24px]"
-            >
-              {activeProject.title}
-            </div>
+          <p className="text-[13px] font-medium text-[#1D1D1F]">
+            {activeProject.platform}
+          </p>
+          <p className="mt-0.5 text-[12.5px] text-[#86868B]">
+            {activeProject.role}
+          </p>
+
+          <div className="mt-3 overflow-hidden pb-0.5">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeProject.id}
+                initial={{ y: "75%", opacity: 0 }}
+                animate={{ y: "0%", opacity: 1 }}
+                exit={{ y: "-75%", opacity: 0 }}
+                transition={{ duration: 0.36, ease: SWAP_EASE }}
+                className="font-serif text-[clamp(2rem,4vw,3.5rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1D1F]"
+              >
+                {activeProject.title}
+              </motion.div>
+            </AnimatePresence>
           </div>
-          <div className="mt-1.5 overflow-hidden">
-            <div
-              ref={cap2Ref}
-              className="font-mono text-[10.5px] uppercase leading-none tracking-[0.1em] text-[#6E6E73] max-md:text-[9.5px]"
+
+          <div className="mt-2 flex items-center justify-center gap-4">
+            <span className="font-mono text-[11px] text-[#86868B]">
+              {activeProject.year}
+            </span>
+            <button
+              ref={captionActionRef}
+              type="button"
+              data-cursor="link"
+              style={{ pointerEvents: "none" }}
+              onClick={() => {
+                const centerSlotIdx = VISUAL_SLOTS.indexOf(
+                  activeIndex as (typeof VISUAL_SLOTS)[number]
+                );
+                const activeEl =
+                  centerSlotIdx >= 0 ? slotRefs.current[centerSlotIdx] : null;
+                const fallbackRect =
+                  activeEl?.getBoundingClientRect() ??
+                  new DOMRect(
+                    window.innerWidth / 2 - 200,
+                    window.innerHeight / 2 - 112,
+                    400,
+                    225
+                  );
+                onSelectProject(activeProject, fallbackRect);
+              }}
+              className="cursor-pointer text-[12px] font-medium text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3]"
             >
-              {activeProject.sub}
-            </div>
+              View case &rarr;
+            </button>
           </div>
-          <div className="mt-2 overflow-hidden">
-            <div
-              ref={cap3Ref}
-              className="font-mono text-[10px] uppercase leading-none tracking-[0.12em] text-[#86868B]"
-            >
-              {activeProject.index} / 06 &nbsp;&nbsp; CLICK ANY CARD TO INSPECT
-            </div>
-          </div>
-          <Link
-            ref={captionLinkRef}
-            href="/work"
-            data-cursor="link"
-            style={{ pointerEvents: "none" }}
-            className="mt-3 inline-flex items-center gap-1.5 border-b border-[#D2D2D7] pb-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#6E6E73] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
-          >
-            <span>View full archive &amp; process</span>
-            <span aria-hidden="true">&rarr;</span>
-          </Link>
+
+          <p className="mt-3 line-clamp-2 max-w-[34ch] text-[13.5px] leading-[1.55] text-[#6E6E73] sm:hidden">
+            {activeProject.synopsis}
+          </p>
         </div>
 
-        {/* Phase 5: Center Clip-Path Portal Reveal (pure Black #000000) */}
+        {/* Bottom Corner Marks */}
         <div
-          ref={portalRef}
-          data-surface="dark"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-[#000000] px-6 pb-12 pt-24 sm:px-10 lg:px-16 lg:pb-16 lg:pt-28"
-          style={{ visibility: "hidden", clipPath: "inset(42% 40% 42% 40%)" }}
+          ref={galleryBottomRef}
+          className="pointer-events-none absolute inset-x-0 bottom-6 z-20 flex items-center justify-between px-6 sm:bottom-7 sm:px-10 lg:px-14"
+          style={{ opacity: 0 }}
         >
-          <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#2C2C2E]" />
-          <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#2C2C2E]" />
+          <span className="font-mono text-[11px] text-[#6E6E73]">
+            &copy; 2026
+          </span>
 
-          <div className="relative z-10">
-            <p className="font-serif text-[clamp(2rem,8.5vw,3.6rem)] font-normal leading-[0.98] tracking-[-0.025em] text-[#FFFFFF] xl:text-[clamp(2.4rem,6vw,5.6rem)]">
-              {PORTAL_TOP_WORDS.map((word, idx) => (
-                <span key={`${word.text}-${idx}`}>
-                  <span
-                    ref={(el) => {
-                      portalTopWordRefs.current[idx] = el;
-                    }}
-                    className={`word-reveal ${
-                      word.muted ? "text-[#86868B]" : "text-[#FFFFFF]"
-                    }`}
-                    style={{ opacity: 0 }}
-                  >
-                    {word.text}
-                  </span>{" "}
-                </span>
-              ))}
-            </p>
+          <div className="flex items-center gap-3">
+            <span className="block h-[1.5px] w-[64px] bg-[#D2D2D7]">
+              <span
+                ref={progressBarRef}
+                className="block h-full w-full origin-left bg-[#1D1D1F] will-change-transform"
+                style={{ transform: "scaleX(0)" }}
+              />
+            </span>
+            <span className="font-mono text-[10.5px] tabular-nums tracking-[0.12em] text-[#86868B]">
+              {activeCountLabel} / {totalCountLabel}
+            </span>
           </div>
+        </div>
 
+        {/* Expanding Obsidian Portal (blooms from active 16:9 frame) */}
+        <div
+          ref={portalWrapRef}
+          className="pointer-events-none absolute inset-0 z-30"
+          style={{ opacity: 0, visibility: "hidden", pointerEvents: "none" }}
+        >
           <div
-            ref={portalEmblemRef}
-            className="relative z-10 flex flex-col items-center justify-center text-center"
+            ref={portalBoxRef}
+            className="relative isolate overflow-hidden border border-[#2C2C2E] bg-[#000000] will-change-transform"
             style={{ opacity: 0 }}
           >
-            <span className="mb-3 border border-[#2C2C2E] bg-[#000000] px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#FFFFFF]">
-              SERIF &amp; RULE / MUMBAI
-            </span>
-            <span
-              ref={portalRuleRef}
-              className="block h-16 w-px origin-top bg-[#2C2C2E] sm:h-24"
-              style={{ transform: "scaleY(0)" }}
+            {/* Interactive Cursor-Trail Plates Layer (z-10) */}
+            <PortalTrailLayer
+              active={portalInteractive}
+              prefersReduced={prefersReduced}
             />
-          </div>
 
-          <div className="relative z-10 self-end text-right">
-            <p className="font-serif text-[clamp(2rem,8.5vw,3.6rem)] font-normal leading-[0.98] tracking-[-0.025em] text-[#FFFFFF] xl:text-[clamp(2.4rem,6vw,5.6rem)]">
-              {PORTAL_BOT_WORDS.map((word, idx) => (
-                <span key={`${word.text}-${idx}`}>
-                  <span
-                    ref={(el) => {
-                      portalBotWordRefs.current[idx] = el;
-                    }}
-                    className={`word-reveal ${
-                      word.muted ? "text-[#86868B]" : "text-[#FFFFFF]"
-                    }`}
-                    style={{ opacity: 0 }}
-                  >
-                    {word.text}
-                  </span>{" "}
-                </span>
-              ))}
-            </p>
-          </div>
+            {/* Crosshair Hairlines */}
+            <span
+              ref={portalCrossVRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 left-1/2 top-0 z-20 w-px origin-center bg-[#2C2C2E] will-change-transform"
+              style={{
+                opacity: 0,
+                transform: "translate3d(-50%, 0, 0) scaleY(0)",
+              }}
+            />
+            <span
+              ref={portalCrossHRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-px origin-center bg-[#2C2C2E] will-change-transform"
+              style={{
+                opacity: 0,
+                transform: "translate3d(0, -50%, 0) scaleX(0)",
+              }}
+            />
 
-          <div
-            ref={portalDimRef}
-            className="pointer-events-none absolute inset-0 z-20 bg-[#F5F5F7]"
-            style={{ opacity: 0 }}
-          />
+            {/* Center Stamp */}
+            <div
+              ref={portalStampRef}
+              className="pointer-events-none absolute left-1/2 top-1/2 z-20 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#FFFFFF] will-change-transform"
+              style={{
+                opacity: 0,
+                transform: "translate3d(-50%, -50%, 0) scale(0.94)",
+              }}
+            >
+              SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;MUMBAI
+            </div>
+
+            {/* Top-Left Statement */}
+            <div
+              ref={portalTopTextRef}
+              className="pointer-events-none absolute left-6 top-[20svh] z-20 mix-blend-difference will-change-transform sm:left-[clamp(32px,5.5vw,88px)] sm:top-[clamp(112px,20svh,196px)]"
+              style={{
+                opacity: 0,
+                transform: "translate3d(0, 18px, 0)",
+              }}
+            >
+              <p className="font-serif text-[clamp(2.2rem,9.5vw,3rem)] font-normal leading-[1.02] tracking-[-0.025em] sm:text-[clamp(2.8rem,5.2vw,4.75rem)]">
+                <span className="text-[#86868B]">Not just </span>
+                <span className="text-[#FFFFFF]">visuals.</span>
+              </p>
+            </div>
+
+            {/* Bottom-Right Statement */}
+            <div
+              ref={portalBottomTextRef}
+              className="pointer-events-none absolute bottom-[16svh] right-6 z-20 text-right mix-blend-difference will-change-transform sm:bottom-[clamp(56px,13svh,132px)] sm:right-[clamp(32px,5.5vw,88px)]"
+              style={{
+                opacity: 0,
+                transform: "translate3d(0, 18px, 0)",
+              }}
+            >
+              <p className="font-serif text-[clamp(2.2rem,9.5vw,3rem)] font-normal leading-[1.02] tracking-[-0.025em] sm:text-[clamp(2.8rem,5.2vw,4.75rem)]">
+                <span className="text-[#FFFFFF]">Systems </span>
+                <span className="text-[#86868B]">built to </span>
+                <span className="text-[#FFFFFF]">run.</span>
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </section>

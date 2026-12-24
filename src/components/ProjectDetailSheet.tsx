@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
+import { TransitionLink } from "@/components/PageTransition";
 import type { Project } from "@/data/projects";
 
 interface ProjectDetailSheetProps {
@@ -48,11 +48,113 @@ export default function ProjectDetailSheet({
 }: ProjectDetailSheetProps) {
   const pathname = usePathname();
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const autoScrollRafRef = useRef(0);
+  const isHoveringPreviewRef = useRef(false);
+  const userTookControlRef = useRef(false);
   const circleRefs = useRef<(SVGCircleElement | null)[]>([]);
   const maskLineRefs = useRef<(HTMLDivElement | null)[]>([]);
   const closingRef = useRef(false);
   const sheetAnimRef = useRef<Animation | null>(null);
   const blobRafRef = useRef(0);
+
+  const stopPreviewAutoScroll = useCallback(() => {
+    if (autoScrollRafRef.current) {
+      window.cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = 0;
+    }
+  }, []);
+
+  const beginPreviewAutoScroll = useCallback(() => {
+    if (prefersReduced || userTookControlRef.current) return;
+    if (autoScrollRafRef.current) return;
+    const el = previewScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 4) return;
+
+    let lastTime = 0;
+    const speedPxPerSec = 180;
+
+    const step = (now: number) => {
+      if (!isHoveringPreviewRef.current || userTookControlRef.current) {
+        autoScrollRafRef.current = 0;
+        return;
+      }
+      const dt =
+        lastTime === 0 ? 1 / 60 : Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const target = previewScrollRef.current;
+      if (!target) {
+        autoScrollRafRef.current = 0;
+        return;
+      }
+      const limit = target.scrollHeight - target.clientHeight;
+      if (target.scrollTop >= limit - 0.5) {
+        target.scrollTop = limit;
+        autoScrollRafRef.current = 0;
+        return;
+      }
+      target.scrollTop = Math.min(limit, target.scrollTop + speedPxPerSec * dt);
+      autoScrollRafRef.current = window.requestAnimationFrame(step);
+    };
+
+    autoScrollRafRef.current = window.requestAnimationFrame(step);
+  }, [prefersReduced]);
+
+  const handlePreviewEnter = useCallback(
+    (pointerType: string) => {
+      if (pointerType !== "mouse") return;
+      isHoveringPreviewRef.current = true;
+      userTookControlRef.current = false;
+      beginPreviewAutoScroll();
+    },
+    [beginPreviewAutoScroll]
+  );
+
+  const handlePreviewMove = useCallback(
+    (pointerType: string) => {
+      if (pointerType !== "mouse") return;
+      if (!isHoveringPreviewRef.current) {
+        isHoveringPreviewRef.current = true;
+      }
+      if (!userTookControlRef.current && !autoScrollRafRef.current) {
+        beginPreviewAutoScroll();
+      }
+    },
+    [beginPreviewAutoScroll]
+  );
+
+  const handlePreviewLeave = useCallback(() => {
+    isHoveringPreviewRef.current = false;
+    stopPreviewAutoScroll();
+    if (!userTookControlRef.current && previewScrollRef.current) {
+      previewScrollRef.current.scrollTo({
+        top: 0,
+        behavior: prefersReduced ? "auto" : "smooth",
+      });
+    }
+    userTookControlRef.current = false;
+  }, [prefersReduced, stopPreviewAutoScroll]);
+
+  const handleUserScrollControl = useCallback(() => {
+    userTookControlRef.current = true;
+    stopPreviewAutoScroll();
+  }, [stopPreviewAutoScroll]);
+
+  useEffect(() => {
+    isHoveringPreviewRef.current = false;
+    userTookControlRef.current = false;
+    stopPreviewAutoScroll();
+    if (previewScrollRef.current) {
+      previewScrollRef.current.scrollTop = 0;
+    }
+    return () => {
+      isHoveringPreviewRef.current = false;
+      stopPreviewAutoScroll();
+    };
+  }, [project?.id, stopPreviewAutoScroll]);
 
   const runClose = useCallback(() => {
     if (closingRef.current) return;
@@ -114,9 +216,9 @@ export default function ProjectDetailSheet({
     const lineAnims: Animation[] = [];
 
     if (prefersReduced) {
-      sheet.style.clipPath = "inset(0px 0px 0px 0px round 0px)";
+      sheet.style.clipPath = "";
       maskLineRefs.current.forEach((el) => {
-        if (el) el.style.transform = "translateY(0%)";
+        if (el) el.style.transform = "";
       });
       circleRefs.current.forEach((c, idx) => {
         if (c) c.setAttribute("r", String(INK_BLOBS[idx].targetR));
@@ -127,7 +229,7 @@ export default function ProjectDetailSheet({
     const startClip = computeInsetClip(originRect);
     sheetAnimRef.current?.cancel();
     if (typeof sheet.animate === "function") {
-      sheetAnimRef.current = sheet.animate(
+      const openAnim = sheet.animate(
         [
           { clipPath: startClip },
           { clipPath: "inset(0px 0px 0px 0px round 0px)" },
@@ -135,14 +237,18 @@ export default function ProjectDetailSheet({
         {
           duration: 550,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-          fill: "forwards",
+          fill: "backwards",
         }
       );
+      openAnim.onfinish = () => {
+        sheet.style.clipPath = "";
+      };
+      sheetAnimRef.current = openAnim;
     }
 
     maskLineRefs.current.forEach((el, idx) => {
       if (!el || typeof el.animate !== "function") return;
-      el.style.transform = "translateY(110%)";
+      el.style.transform = "";
       lineAnims.push(
         el.animate(
           [
@@ -151,9 +257,9 @@ export default function ProjectDetailSheet({
           ],
           {
             duration: 550,
-            delay: 240 + idx * 48,
+            delay: 140 + idx * 45,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "forwards",
+            fill: "backwards",
           }
         )
       );
@@ -191,7 +297,11 @@ export default function ProjectDetailSheet({
     return () => {
       window.cancelAnimationFrame(blobRafRef.current);
       sheetAnimRef.current?.cancel();
+      sheet.style.clipPath = "";
       lineAnims.forEach((a) => a.cancel());
+      maskLineRefs.current.forEach((el) => {
+        if (el) el.style.transform = "";
+      });
     };
   }, [project, originRect, prefersReduced]);
 
@@ -215,7 +325,54 @@ export default function ProjectDetailSheet({
         Close
       </button>
 
-      {/* Right on Desktop / Top on Mobile: SVG Turbulence Ink-Bleed Poster */}
+      {/* Right on Desktop / Top on Mobile: Full-Width Scrollable Preview or SVG Ink-Bleed Poster */}
+      {project.fullImage || project.image ? (
+        <div className="relative order-1 flex h-[48svh] min-h-0 w-full shrink-0 items-center justify-center border-b border-[#D2D2D7] bg-[#F5F5F7] px-5 pb-6 pt-16 md:order-2 md:h-full md:border-b-0 md:border-l md:px-8 md:pb-8 md:pt-[76px] lg:px-10">
+          <div className="flex h-full min-h-0 w-full max-w-[740px] flex-col overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF] shadow-[0_24px_60px_rgba(0,0,0,0.08)]">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#D2D2D7] bg-[#FFFFFF] px-3.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
+              <span>
+                {project.index} / {project.shortPlatform}
+              </span>
+              <span>
+                {project.fullImage ? "HOVER OR SCROLL PREVIEW" : "16:9 PREVIEW"}
+              </span>
+            </div>
+
+            <div
+              ref={previewScrollRef}
+              data-lenis-prevent
+              onPointerEnter={(e) => handlePreviewEnter(e.pointerType)}
+              onPointerMove={(e) => handlePreviewMove(e.pointerType)}
+              onPointerLeave={handlePreviewLeave}
+              onWheel={handleUserScrollControl}
+              onTouchStart={handleUserScrollControl}
+              onPointerDown={handleUserScrollControl}
+              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#FFFFFF]"
+            >
+              {project.fullImage && project.image && (
+                <img
+                  src={project.image}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="pointer-events-none absolute inset-x-0 top-0 block h-auto w-full"
+                />
+              )}
+              <img
+                src={project.fullImage ?? project.image}
+                alt={`${project.title} full page preview`}
+                draggable={false}
+                onLoad={() => {
+                  if (isHoveringPreviewRef.current) {
+                    beginPreviewAutoScroll();
+                  }
+                }}
+                className="relative block h-auto w-full"
+              />
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="relative order-1 flex h-[44svh] w-full shrink-0 items-center justify-center border-b border-[#D2D2D7] bg-[#F5F5F7] p-5 md:order-2 md:h-full md:border-b-0 md:border-l md:p-10 lg:p-14">
         <div className="relative aspect-[3/4] h-full max-h-[760px] w-auto">
           <svg
@@ -415,6 +572,7 @@ export default function ProjectDetailSheet({
           </svg>
         </div>
       </div>
+      )}
 
       {/* Left on Desktop / Bottom on Mobile */}
       <div className="order-2 flex flex-1 flex-col justify-between px-5 py-8 sm:px-8 md:order-1 md:h-full md:overflow-y-auto md:px-12 md:py-10 lg:px-16 lg:py-14">
@@ -565,17 +723,24 @@ export default function ProjectDetailSheet({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
           <span>MONOCHROME ARCHIVE</span>
-          {pathname !== "/work" ? (
-            <Link
+          {pathname === "/work" ? (
+            <TransitionLink
+              href="/process"
+              onClick={onClose}
+              data-cursor="link"
+              className="border-b border-[#D2D2D7] pb-0.5 text-[#1D1D1F] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
+            >
+              Explore our process &rarr;
+            </TransitionLink>
+          ) : (
+            <TransitionLink
               href="/work"
               onClick={onClose}
               data-cursor="link"
               className="border-b border-[#D2D2D7] pb-0.5 text-[#1D1D1F] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
             >
-              View full archive &amp; process &rarr;
-            </Link>
-          ) : (
-            <span>ESC TO CLOSE</span>
+              View all work &rarr;
+            </TransitionLink>
           )}
         </div>
       </div>

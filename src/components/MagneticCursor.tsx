@@ -17,7 +17,7 @@ export default function MagneticCursor() {
     let cy = -100;
     let visible = false;
     let isMouseActive = false;
-    let mode: "default" | "open" | "link" = "default";
+    let mode: "default" | "open" | "link" | "hide" = "default";
     let overDark = false;
     let rafId = 0;
 
@@ -29,7 +29,9 @@ export default function MagneticCursor() {
 
     const updateModeFromTarget = (target: Element | null) => {
       overDark = Boolean(target?.closest('[data-surface="dark"]'));
-      if (target?.closest('[data-cursor="open"]')) {
+      if (target?.closest('[data-cursor="hide"]')) {
+        mode = "hide";
+      } else if (target?.closest('[data-cursor="open"]')) {
         mode = "open";
       } else if (target?.closest('[data-cursor="link"], a, button')) {
         mode = "link";
@@ -83,7 +85,7 @@ export default function MagneticCursor() {
       const label = labelRef.current;
 
       if (ring && dot && label) {
-        const show = visible && isMouseActive;
+        const show = visible && isMouseActive && mode !== "hide";
         const scale = mode === "open" ? 1.7 : mode === "link" ? 0.55 : 1;
         ring.style.opacity = show ? "1" : "0";
         ring.style.transform = `translate3d(${(cx - 27).toFixed(1)}px, ${(cy - 27).toFixed(1)}px, 0) scale(${scale})`;

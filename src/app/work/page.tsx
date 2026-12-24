@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import WorkPageClient from "@/components/WorkPageClient";
 
 export const metadata: Metadata = {
-  title: "Work & Process | SERIF & RULE",
+  title: "Work | SERIF & RULE",
   description:
-    "Six builds across Shopify storefronts, B2B web apps, and brand systems, paired with the four-stage process behind every release.",
+    "Selected Shopify storefronts, B2B web apps, and brand systems built by SERIF & RULE.",
 };
 
 export default function WorkPage() {

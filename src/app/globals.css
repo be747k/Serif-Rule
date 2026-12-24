@@ -55,6 +55,11 @@ body {
   body.custom-cursor-active * {
     cursor: none !important;
   }
+
+  body.custom-cursor-active [data-cursor="hide"],
+  body.custom-cursor-active [data-cursor="hide"] * {
+    cursor: crosshair !important;
+  }
 }
 
 .word-reveal {
@@ -65,20 +70,23 @@ body {
 @keyframes maskSlideUp {
   from {
     transform: translateY(105%);
+    opacity: 0;
   }
   to {
     transform: translateY(0%);
+    opacity: 1;
   }
 }
 
 .hero-mask-enter {
-  animation: maskSlideUp 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: maskSlideUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-mask-enter {
     animation: none;
     transform: none;
+    opacity: 1;
   }
 }
 

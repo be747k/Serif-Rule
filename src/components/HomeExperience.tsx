@@ -46,6 +46,17 @@ function HomeContent() {
         return;
       }
 
+      if (section === "work") {
+        const story = document.getElementById("story");
+        if (!story || prefersReduced) {
+          scrollTo(0);
+          return;
+        }
+        const span = Math.max(1, story.offsetHeight - window.innerHeight);
+        scrollTo(story.offsetTop + span * 0.15);
+        return;
+      }
+
       if (section === "manifesto") {
         scrollTo("#manifesto", 0);
         return;
@@ -53,22 +64,6 @@ function HomeContent() {
 
       if (section === "contact") {
         scrollTo("#contact", 0);
-        return;
-      }
-
-      const story = document.getElementById("story");
-      if (!story) return;
-
-      if (prefersReduced) {
-        scrollTo(0);
-        return;
-      }
-
-      const span = Math.max(1, story.offsetHeight - window.innerHeight);
-      if (section === "work") {
-        scrollTo(story.offsetTop + span * 0.54);
-      } else if (section === "practice") {
-        scrollTo(story.offsetTop + span * 0.21);
       }
     },
     [prefersReduced, scrollTo]
@@ -78,9 +73,7 @@ function HomeContent() {
     const hash = window.location.hash;
     if (!hash) return;
     const sectionMap: Record<string, NavSection> = {
-      "#practice": "practice",
       "#manifesto": "manifesto",
-      "#work": "work",
       "#contact": "contact",
     };
     const target = sectionMap[hash];
