@@ -1,0 +1,163 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
+import Lenis from "lenis";
+import { MotionConfig } from "motion/react";
+
+interface SmoothScrollContextValue {
+  stop: () => void;
+  start: () => void;
+  scrollTo: (target: string | number, offset?: number) => void;
+}
+
+const SmoothScrollContext = createContext<SmoothScrollContextValue>({
+  stop: () => {},
+  start: () => {},
+  scrollTo: () => {},
+});
+
+export function useSmoothScroll() {
+  return useContext(SmoothScrollContext);
+}
+
+interface SmoothScrollProps {
+  children: ReactNode;
+}
+
+export default function SmoothScroll({ children }: SmoothScrollProps) {
+  const lenisRef = useRef<Lenis | null>(null);
+
+  const stop = useCallback(() => {
+    lenisRef.current?.stop();
+  }, []);
+
+  const start = useCallback(() => {
+    lenisRef.current?.start();
+  }, []);
+
+  const scrollTo = useCallback((target: string | number, offset = -68) => {
+    const lenis = lenisRef.current;
+
+    if (lenis) {
+      if (target === "#") {
+        lenis.scrollTo(0, { duration: 0.9 });
+        return;
+      }
+
+      if (typeof target === "number") {
+        lenis.scrollTo(target, { duration: 0.9 });
+        return;
+      }
+
+      const el = document.querySelector(target);
+      if (el instanceof HTMLElement) {
+        lenis.scrollTo(el, { offset, duration: 0.9 });
+      }
+      return;
+    }
+
+    if (target === "#" || target === 0) {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+
+    if (typeof target === "number") {
+      window.scrollTo({ top: target, behavior: "auto" });
+      return;
+    }
+
+    const el = document.querySelector(target);
+    if (el instanceof HTMLElement) {
+      const top = el.getBoundingClientRect().top + window.scrollY + offset;
+      window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+    }
+  }, []);
+
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    let rafId = 0;
+
+    if (!prefersReducedMotion) {
+      const lenis = new Lenis({
+        lerp: 0.08,
+        smoothWheel: true,
+      });
+      lenisRef.current = lenis;
+
+      function raf(time: number) {
+        lenis.raf(time);
+        rafId = window.requestAnimationFrame(raf);
+      }
+
+      rafId = window.requestAnimationFrame(raf);
+    }
+
+    const handleAnchorClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const targetNode = event.target as HTMLElement | null;
+      const anchor = targetNode?.closest('a[href^="#"]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href) return;
+
+      if (href === "#") {
+        event.preventDefault();
+        scrollTo("#");
+        return;
+      }
+
+      const targetEl = document.querySelector(href);
+      if (targetEl instanceof HTMLElement) {
+        event.preventDefault();
+        scrollTo(href, -68);
+        if (window.location.hash !== href) {
+          window.history.pushState(null, "", href);
+        }
+      }
+    };
+
+    document.addEventListener("click", handleAnchorClick);
+
+    return () => {
+      document.removeEventListener("click", handleAnchorClick);
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      lenisRef.current?.destroy();
+      lenisRef.current = null;
+    };
+  }, [scrollTo]);
+
+  const contextValue = useMemo(
+    () => ({ stop, start, scrollTo }),
+    [stop, start, scrollTo]
+  );
+
+  return (
+    <SmoothScrollContext.Provider value={contextValue}>
+      <MotionConfig>{children}</MotionConfig>
+    </SmoothScrollContext.Provider>
+  );
+}
