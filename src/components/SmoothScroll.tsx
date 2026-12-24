@@ -32,6 +32,8 @@ interface SmoothScrollProps {
   children: ReactNode;
 }
 
+const EXPO_OUT = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
+
 export default function SmoothScroll({ children }: SmoothScrollProps) {
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -48,18 +50,18 @@ export default function SmoothScroll({ children }: SmoothScrollProps) {
 
     if (lenis) {
       if (target === "#") {
-        lenis.scrollTo(0, { duration: 0.9 });
+        lenis.scrollTo(0, { duration: 1.15, easing: EXPO_OUT });
         return;
       }
 
       if (typeof target === "number") {
-        lenis.scrollTo(target, { duration: 0.9 });
+        lenis.scrollTo(target, { duration: 1.15, easing: EXPO_OUT });
         return;
       }
 
       const el = document.querySelector(target);
       if (el instanceof HTMLElement) {
-        lenis.scrollTo(el, { offset, duration: 0.9 });
+        lenis.scrollTo(el, { offset, duration: 1.15, easing: EXPO_OUT });
       }
       return;
     }
@@ -82,26 +84,41 @@ export default function SmoothScroll({ children }: SmoothScrollProps) {
   }, []);
 
   useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     let rafId = 0;
 
-    if (!prefersReducedMotion) {
+    const destroyLenis = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lenisRef.current?.destroy();
+      lenisRef.current = null;
+    };
+
+    const initLenis = () => {
+      destroyLenis();
+      if (mq.matches) return;
+
       const lenis = new Lenis({
-        lerp: 0.08,
+        lerp: 0.085,
+        wheelMultiplier: 0.85,
         smoothWheel: true,
+        syncTouch: false,
+        respectReducedMotion: true,
       });
       lenisRef.current = lenis;
 
-      function raf(time: number) {
+      const raf = (time: number) => {
         lenis.raf(time);
         rafId = window.requestAnimationFrame(raf);
-      }
+      };
 
       rafId = window.requestAnimationFrame(raf);
-    }
+    };
+
+    initLenis();
+    mq.addEventListener("change", initLenis);
 
     const handleAnchorClick = (event: MouseEvent) => {
       if (
@@ -141,12 +158,9 @@ export default function SmoothScroll({ children }: SmoothScrollProps) {
     document.addEventListener("click", handleAnchorClick);
 
     return () => {
+      mq.removeEventListener("change", initLenis);
       document.removeEventListener("click", handleAnchorClick);
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-      }
-      lenisRef.current?.destroy();
-      lenisRef.current = null;
+      destroyLenis();
     };
   }, [scrollTo]);
 
@@ -157,7 +171,7 @@ export default function SmoothScroll({ children }: SmoothScrollProps) {
 
   return (
     <SmoothScrollContext.Provider value={contextValue}>
-      <MotionConfig>{children}</MotionConfig>
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </SmoothScrollContext.Provider>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import type { Project } from "@/data/projects";
 
@@ -44,6 +46,7 @@ export default function ProjectDetailSheet({
   onInquire,
   prefersReduced,
 }: ProjectDetailSheetProps) {
+  const pathname = usePathname();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const circleRefs = useRef<(SVGCircleElement | null)[]>([]);
   const maskLineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -70,8 +73,8 @@ export default function ProjectDetailSheet({
         { clipPath: targetClip },
       ],
       {
-        duration: 620,
-        easing: "cubic-bezier(.76,0,.18,1)",
+        duration: 550,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
         fill: "forwards",
       }
     );
@@ -130,8 +133,8 @@ export default function ProjectDetailSheet({
           { clipPath: "inset(0px 0px 0px 0px round 0px)" },
         ],
         {
-          duration: 900,
-          easing: "cubic-bezier(.76,0,.18,1)",
+          duration: 550,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           fill: "forwards",
         }
       );
@@ -147,9 +150,9 @@ export default function ProjectDetailSheet({
             { transform: "translateY(0%)" },
           ],
           {
-            duration: 680,
-            delay: 420 + idx * 65,
-            easing: "cubic-bezier(.2,.8,.2,1)",
+            duration: 550,
+            delay: 240 + idx * 48,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             fill: "forwards",
           }
         )
@@ -160,8 +163,8 @@ export default function ProjectDetailSheet({
       if (c) c.setAttribute("r", "0");
     });
 
-    const startTime = performance.now() + 340;
-    const duration = 900;
+    const startTime = performance.now() + 200;
+    const duration = 750;
     const easeInk = (t: number) => 1 - Math.pow(1 - t, 3);
 
     const stepBlobs = (now: number) => {
@@ -560,9 +563,20 @@ export default function ProjectDetailSheet({
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
           <span>MONOCHROME ARCHIVE</span>
-          <span>ESC TO CLOSE</span>
+          {pathname !== "/work" ? (
+            <Link
+              href="/work"
+              onClick={onClose}
+              data-cursor="link"
+              className="border-b border-[#D2D2D7] pb-0.5 text-[#1D1D1F] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
+            >
+              View full archive &amp; process &rarr;
+            </Link>
+          ) : (
+            <span>ESC TO CLOSE</span>
+          )}
         </div>
       </div>
     </div>

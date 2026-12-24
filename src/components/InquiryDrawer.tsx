@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, X } from "lucide-react";
 import { INQUIRY_FOCUS_OPTIONS, SITE_CONTACT } from "@/data/projects";
+
+const DRAWER_EASE = [0.22, 1, 0.36, 1] as const;
 
 interface InquiryDrawerProps {
   open: boolean;
@@ -33,8 +36,6 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
       document.body.style.overflow = prevOverflow;
     };
   }, [open, onClose]);
-
-  if (!open) return null;
 
   const toggleFocus = (option: string) => {
     setFocus((prev) =>
@@ -68,19 +69,31 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[80] flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="inquiry-drawer-title"
-    >
-      <div
-        onClick={onClose}
-        aria-hidden="true"
-        className="fixed inset-0 bg-[#000000]/45"
-      />
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-[80] flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inquiry-drawer-title"
+        >
+          <motion.div
+            onClick={onClose}
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease: DRAWER_EASE }}
+            className="fixed inset-0 bg-[#000000]/45"
+          />
 
-      <div className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[#D2D2D7] bg-[#FFFFFF] px-6 py-8 text-[#1D1D1F] sm:px-9">
+          <motion.div
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ duration: 0.55, ease: DRAWER_EASE }}
+            className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[#D2D2D7] bg-[#FFFFFF] px-6 py-8 text-[#1D1D1F] sm:px-9"
+          >
         <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-5">
           <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
             BOOK A CALL
@@ -243,7 +256,9 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
         <div className="mt-8 border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
           {SITE_CONTACT.responseNote}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

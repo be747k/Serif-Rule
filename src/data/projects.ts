@@ -1,3 +1,17 @@
+export type WorkCategory =
+  | "Shopify & D2C"
+  | "Web & B2B"
+  | "Brand & Editorial";
+
+export const WORK_CATEGORIES = [
+  "All",
+  "Shopify & D2C",
+  "Web & B2B",
+  "Brand & Editorial",
+] as const;
+
+export type WorkFilter = (typeof WORK_CATEGORIES)[number];
+
 export interface Project {
   id: string;
   index: string;
@@ -6,6 +20,8 @@ export interface Project {
   sub: string;
   platform: string;
   shortPlatform: string;
+  workCategory: WorkCategory;
+  shortDeliverables: string;
   year: string;
   role: string;
   cardBg: string;
@@ -28,6 +44,8 @@ export const PROJECTS: Project[] = [
     sub: "BRAND DIRECTION & E-COMMERCE / SHOPIFY OS 2.0",
     platform: "Shopify OS 2.0",
     shortPlatform: "SHOPIFY",
+    workCategory: "Shopify & D2C",
+    shortDeliverables: "STOREFRONT / METAFIELDS / BRAND DIRECTION",
     year: "2026",
     role: "Storefront, Metafields & Launch Visuals",
     cardBg: "#000000",
@@ -53,6 +71,8 @@ export const PROJECTS: Project[] = [
     sub: "UI/UX & STOREFRONT BUILD / SHOPIFY DAWN",
     platform: "Shopify Dawn",
     shortPlatform: "DAWN",
+    workCategory: "Shopify & D2C",
+    shortDeliverables: "LIQUID SECTIONS / RESPONSIVE UI / ART DIRECTION",
     year: "2026",
     role: "Custom Liquid Sections & Responsive UI",
     cardBg: "#F5F5F7",
@@ -77,6 +97,8 @@ export const PROJECTS: Project[] = [
     sub: "DIGITAL GALLERY & IDENTITY / FINE ART",
     platform: "Shopify Vessel",
     shortPlatform: "VESSEL",
+    workCategory: "Shopify & D2C",
+    shortDeliverables: "GALLERY SYSTEM / VESSEL THEME / TYPOGRAPHY",
     year: "2026",
     role: "Gallery Direction & Typography",
     cardBg: "#1D1D1F",
@@ -101,6 +123,8 @@ export const PROJECTS: Project[] = [
     sub: "B2B WEBSITE & BRAND MARK / VERCEL",
     platform: "Vercel / Web",
     shortPlatform: "VERCEL",
+    workCategory: "Web & B2B",
+    shortDeliverables: "B2B ARCHITECTURE / BRAND MARK / VERCEL DEPLOY",
     year: "2026",
     role: "Web Architecture & Brand Identity",
     cardBg: "#F5F5F7",
@@ -125,6 +149,8 @@ export const PROJECTS: Project[] = [
     sub: "FULL-STACK UI/UX / VERCEL & NEXT.JS",
     platform: "Vercel / Next.js",
     shortPlatform: "NEXT.JS",
+    workCategory: "Web & B2B",
+    shortDeliverables: "NEXT.JS UI / WORKFLOW DESIGN / RESPONSIVE STATES",
     year: "2026",
     role: "Interface Design & Front-End Build",
     cardBg: "#000000",
@@ -149,6 +175,8 @@ export const PROJECTS: Project[] = [
     sub: "EDITORIAL DESIGN & MOTION / NEXT.JS",
     platform: "Next.js & GSAP",
     shortPlatform: "MOTION",
+    workCategory: "Brand & Editorial",
+    shortDeliverables: "EDITORIAL GRID / SCROLL MOTION / CASE STUDIES",
     year: "2026",
     role: "Art Direction & Interactive Build",
     cardBg: "#F5F5F7",

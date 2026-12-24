@@ -51,6 +51,15 @@ function clamp(v: number, min = 0, max = 1): number {
   return Math.max(min, Math.min(max, v));
 }
 
+function smoothstep(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+}
+
+function damp(cur: number, target: number, lambda: number, dt: number): number {
+  return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+}
+
 function renderWordText(word: ManifestoWord) {
   if (word.accentPeriod) {
     return (
@@ -78,27 +87,32 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
     if (!section) return;
 
     const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-    let sy = window.scrollY;
+    const computeRawMp = () => {
+      const targetY = window.scrollY;
+      const W = window.innerWidth;
+      const mLen = Math.max(1, section.offsetHeight - window.innerHeight);
+      const mTop = section.getBoundingClientRect().top + targetY;
+      const entryLead = W < 768 ? window.innerHeight * 0.45 : 0;
+      return clamp((targetY - (mTop - entryLead)) / (mLen + entryLead), 0, 1);
+    };
+
+    let mp = computeRawMp();
+    let lastTime = 0;
     let lastPct = -1;
     let rafId = 0;
     const totalWords = MANIFESTO_WORDS.length;
 
-    const tick = () => {
-      const targetY = window.scrollY;
+    const tick = (now: number) => {
+      const dt =
+        lastTime === 0 ? 1 / 60 : Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
       const W = window.innerWidth;
-      const isDirectTouch = W < 640 || coarsePointer;
+      const isTouchLike = W < 768 || coarsePointer;
+      const rawMp = computeRawMp();
 
-      if (isDirectTouch) {
-        sy = targetY;
-      } else {
-        sy += (targetY - sy) * 0.18;
-        if (Math.abs(targetY - sy) < 0.5) sy = targetY;
-      }
-
-      const mLen = Math.max(1, section.offsetHeight - window.innerHeight);
-      const mTop = section.getBoundingClientRect().top + targetY;
-      const entryLead = W < 768 ? window.innerHeight * 0.45 : 0;
-      const mp = clamp((sy - (mTop - entryLead)) / (mLen + entryLead), 0, 1);
+      mp = damp(mp, rawMp, isTouchLike ? 12 : 10, dt);
+      if (Math.abs(rawMp - mp) < 0.0002) mp = rawMp;
 
       const pct = Math.round(mp * 100);
       if (pct !== lastPct) {
@@ -115,10 +129,10 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
       for (let i = 0; i < totalWords; i++) {
         const wEl = wordRefs.current[i];
         if (!wEl) continue;
-        const wStart = 0.04 + (i / totalWords) * 0.76;
-        const wEnd = wStart + 0.08;
-        const q = clamp((mp - wStart) / (wEnd - wStart), 0, 1);
-        wEl.style.opacity = (0.16 + 0.84 * q).toFixed(3);
+        const wStart = 0.04 + (i / totalWords) * 0.72;
+        const wEnd = wStart + 0.14;
+        const q = smoothstep((mp - wStart) / (wEnd - wStart));
+        wEl.style.opacity = (0.18 + 0.82 * q).toFixed(3);
 
         const uEl = underlineRefs.current[i];
         if (uEl) {
@@ -130,8 +144,8 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
         const cEl = capRefs.current[k];
         if (!cEl) continue;
         const cStart = 0.78 + k * 0.05;
-        const cEnd = cStart + 0.08;
-        const cq = clamp((mp - cStart) / (cEnd - cStart), 0, 1);
+        const cEnd = cStart + 0.12;
+        const cq = smoothstep((mp - cStart) / (cEnd - cStart));
         cEl.style.opacity = (0.25 + 0.75 * cq).toFixed(3);
       }
 
@@ -206,7 +220,7 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
     <section
       id="manifesto"
       ref={sectionRef}
-      className="relative h-[230vh] w-full border-y border-[#D2D2D7] bg-[#F5F5F7] max-md:h-[165vh]"
+      className="relative h-[290vh] w-full border-y border-[#D2D2D7] bg-[#F5F5F7] max-md:h-[250vh]"
     >
       <div className="sticky top-0 flex h-[100svh] w-full flex-col justify-between overflow-hidden px-6 pb-10 pt-[96px] max-md:justify-start max-md:pb-7 max-md:pt-[80px] sm:px-10 lg:px-16">
         {/* Top Header Strip */}
@@ -248,7 +262,7 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
                         ? "italic"
                         : ""
                   }`}
-                  style={{ opacity: 0.16 }}
+                  style={{ opacity: 0.18 }}
                 >
                   {renderWordText(word)}
                   {word.underline && (

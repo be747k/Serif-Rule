@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 
 export type NavSection = "top" | "work" | "practice" | "manifesto" | "contact";
 
@@ -16,9 +19,18 @@ const NAV_ITEMS: { label: string; target: NavSection }[] = [
   { label: "Contact", target: "contact" },
 ];
 
+const NAV_EASE = [0.22, 1, 0.36, 1] as const;
+
 export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+  const isWork = pathname === "/work";
   const [darkMode, setDarkMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const checkSurface = () => {
@@ -39,8 +51,8 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
       if (story) {
         const span = Math.max(1, story.offsetHeight - window.innerHeight);
         const p = (y - story.offsetTop) / span;
-        const maxPortalCheck = window.innerWidth < 768 || p <= 0.96;
-        if (p >= 0.83 && maxPortalCheck) {
+        const maxPortalCheck = window.innerWidth < 768 || p <= 0.97;
+        if (p >= 0.86 && maxPortalCheck) {
           setDarkMode(true);
           return;
         }
@@ -56,7 +68,7 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
       window.removeEventListener("scroll", checkSurface);
       window.removeEventListener("resize", checkSurface);
     };
-  }, []);
+  }, [pathname]);
 
   const handleNavClick = (target: NavSection) => {
     setMenuOpen(false);
@@ -65,7 +77,7 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color] duration-300 max-md:h-[64px] ${
+      className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color] duration-500 ease-out max-md:h-[64px] ${
         darkMode
           ? "border-[#2C2C2E] bg-[#000000]/85 text-[#FFFFFF]"
           : "border-[#D2D2D7] bg-[#FFFFFF]/[0.88] text-[#000000]"
@@ -73,12 +85,16 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
     >
       <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between px-8 max-md:px-4">
         <div className="flex items-baseline gap-2.5">
-          <a
-            href="#top"
+          <Link
+            href="/"
             data-cursor="link"
             onClick={(e) => {
-              e.preventDefault();
-              handleNavClick("top");
+              if (isHome) {
+                e.preventDefault();
+                handleNavClick("top");
+              } else {
+                setMenuOpen(false);
+              }
             }}
             className={`font-serif text-[22px] font-normal uppercase leading-none tracking-[0.06em] transition-opacity duration-200 hover:opacity-75 max-md:text-[19px] ${
               darkMode ? "text-[#FFFFFF]" : "text-[#000000]"
@@ -91,7 +107,7 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
               &amp;
             </span>{" "}
             RULE
-          </a>
+          </Link>
           <span className="hidden font-mono text-[9px] uppercase leading-none tracking-[0.14em] text-[#86868B] sm:inline">
             EST. 2026
           </span>
@@ -101,21 +117,67 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
           aria-label="Primary navigation"
           className="hidden items-center gap-8 md:flex"
         >
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.target}
-              type="button"
-              data-cursor="link"
-              onClick={() => handleNavClick(item.target)}
-              className={`cursor-pointer font-sans text-[14px] font-medium tracking-[-0.01em] transition-colors duration-200 ${
-                darkMode
-                  ? "text-[#86868B] hover:text-[#FFFFFF]"
-                  : "text-[#6E6E73] hover:text-[#1D1D1F]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const baseClass = `inline-flex cursor-pointer items-center gap-1.5 font-sans text-[14px] font-medium tracking-[-0.01em] transition-colors duration-200 ${
+              darkMode
+                ? "text-[#86868B] hover:text-[#FFFFFF]"
+                : "text-[#6E6E73] hover:text-[#1D1D1F]"
+            }`;
+
+            if (item.target === "work") {
+              return (
+                <Link
+                  key={item.target}
+                  href="/work"
+                  data-cursor="link"
+                  aria-current={isWork ? "page" : undefined}
+                  className={`${baseClass} ${
+                    isWork
+                      ? darkMode
+                        ? "!text-[#FFFFFF]"
+                        : "!text-[#1D1D1F]"
+                      : ""
+                  }`}
+                >
+                  {isWork && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-[5px] w-[5px] rounded-full bg-[#0071E3]"
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </Link>
+              );
+            }
+
+            if (
+              !isHome &&
+              (item.target === "practice" || item.target === "manifesto")
+            ) {
+              return (
+                <Link
+                  key={item.target}
+                  href={`/#${item.target}`}
+                  data-cursor="link"
+                  className={baseClass}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+
+            return (
+              <button
+                key={item.target}
+                type="button"
+                data-cursor="link"
+                onClick={() => handleNavClick(item.target)}
+                className={baseClass}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -153,45 +215,95 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
       </div>
 
       {/* Sharp hairline-divided mobile dropdown menu */}
-      {menuOpen && (
-        <nav
-          id="mobile-dropdown-nav"
-          aria-label="Mobile navigation"
-          className={`border-b md:hidden ${
-            darkMode
-              ? "border-[#2C2C2E] bg-[#000000] text-[#FFFFFF]"
-              : "border-[#D2D2D7] bg-[#FFFFFF] text-[#1D1D1F]"
-          }`}
-        >
-          <div
-            className={`divide-y border-t ${
+      <AnimatePresence initial={false}>
+        {menuOpen && (
+          <motion.nav
+            id="mobile-dropdown-nav"
+            aria-label="Mobile navigation"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.35, ease: NAV_EASE }}
+            className={`overflow-hidden border-b md:hidden ${
               darkMode
-                ? "divide-[#2C2C2E] border-[#2C2C2E]"
-                : "divide-[#D2D2D7] border-[#D2D2D7]"
+                ? "border-[#2C2C2E] bg-[#000000] text-[#FFFFFF]"
+                : "border-[#D2D2D7] bg-[#FFFFFF] text-[#1D1D1F]"
             }`}
           >
-            {NAV_ITEMS.map((item, idx) => (
-              <button
-                key={item.target}
-                type="button"
-                onClick={() => handleNavClick(item.target)}
-                className={`flex w-full cursor-pointer items-center justify-between px-4 py-4 text-left font-sans text-[15px] font-medium tracking-[-0.015em] transition-colors duration-150 ${
+            <div
+              className={`divide-y border-t ${
+                darkMode
+                  ? "divide-[#2C2C2E] border-[#2C2C2E]"
+                  : "divide-[#D2D2D7] border-[#D2D2D7]"
+              }`}
+            >
+              {NAV_ITEMS.map((item, idx) => {
+                const rowClass = `flex w-full cursor-pointer items-center justify-between px-4 py-4 text-left font-sans text-[15px] font-medium tracking-[-0.015em] transition-colors duration-150 ${
                   darkMode ? "hover:bg-[#1D1D1F]" : "hover:bg-[#F5F5F7]"
-                }`}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={`font-mono text-[10px] tracking-[0.12em] ${
-                    darkMode ? "text-[#86868B]" : "text-[#86868B]"
-                  }`}
-                >
-                  0{idx + 1}
-                </span>
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
+                }`;
+
+                const inner = (
+                  <>
+                    <span className="inline-flex items-center gap-2">
+                      {item.target === "work" && isWork && (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-[5px] w-[5px] rounded-full bg-[#0071E3]"
+                        />
+                      )}
+                      <span>{item.label}</span>
+                    </span>
+                    <span className="font-mono text-[10px] tracking-[0.12em] text-[#86868B]">
+                      0{idx + 1}
+                    </span>
+                  </>
+                );
+
+                if (item.target === "work") {
+                  return (
+                    <Link
+                      key={item.target}
+                      href="/work"
+                      aria-current={isWork ? "page" : undefined}
+                      onClick={() => setMenuOpen(false)}
+                      className={rowClass}
+                    >
+                      {inner}
+                    </Link>
+                  );
+                }
+
+                if (
+                  !isHome &&
+                  (item.target === "practice" || item.target === "manifesto")
+                ) {
+                  return (
+                    <Link
+                      key={item.target}
+                      href={`/#${item.target}`}
+                      onClick={() => setMenuOpen(false)}
+                      className={rowClass}
+                    >
+                      {inner}
+                    </Link>
+                  );
+                }
+
+                return (
+                  <button
+                    key={item.target}
+                    type="button"
+                    onClick={() => handleNavClick(item.target)}
+                    className={rowClass}
+                  >
+                    {inner}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

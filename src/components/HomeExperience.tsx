@@ -9,8 +9,10 @@ import Footer from "@/components/Footer";
 import ProjectDetailSheet from "@/components/ProjectDetailSheet";
 import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
+import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
 
-export default function HomeExperience() {
+function HomeContent() {
+  const { stop, start, scrollTo } = useSmoothScroll();
   const [prefersReduced, setPrefersReduced] = useState(false);
   const [detailState, setDetailState] = useState<{
     project: Project | null;
@@ -26,41 +28,69 @@ export default function HomeExperience() {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const handleNavigate = useCallback((section: NavSection) => {
-    const behavior: ScrollBehavior = prefersReduced ? "auto" : "smooth";
-
-    if (section === "top") {
-      window.scrollTo({ top: 0, behavior });
-      return;
+  useEffect(() => {
+    if (detailState.project || inquiryOpen) {
+      stop();
+    } else {
+      start();
     }
+    return () => {
+      start();
+    };
+  }, [detailState.project, inquiryOpen, stop, start]);
 
-    if (section === "manifesto") {
-      const el = document.getElementById("manifesto");
-      if (el) window.scrollTo({ top: el.offsetTop, behavior });
-      return;
-    }
+  const handleNavigate = useCallback(
+    (section: NavSection) => {
+      if (section === "top") {
+        scrollTo(0);
+        return;
+      }
 
-    if (section === "contact") {
-      const el = document.getElementById("contact");
-      if (el) window.scrollTo({ top: el.offsetTop, behavior });
-      return;
-    }
+      if (section === "manifesto") {
+        scrollTo("#manifesto", 0);
+        return;
+      }
 
-    const story = document.getElementById("story");
-    if (!story) return;
+      if (section === "contact") {
+        scrollTo("#contact", 0);
+        return;
+      }
 
-    if (prefersReduced) {
-      window.scrollTo({ top: 0, behavior: "auto" });
-      return;
-    }
+      const story = document.getElementById("story");
+      if (!story) return;
 
-    const span = Math.max(1, story.offsetHeight - window.innerHeight);
-    if (section === "work") {
-      window.scrollTo({ top: story.offsetTop + span * 0.48, behavior });
-    } else if (section === "practice") {
-      window.scrollTo({ top: story.offsetTop + span * 0.16, behavior });
-    }
-  }, [prefersReduced]);
+      if (prefersReduced) {
+        scrollTo(0);
+        return;
+      }
+
+      const span = Math.max(1, story.offsetHeight - window.innerHeight);
+      if (section === "work") {
+        scrollTo(story.offsetTop + span * 0.54);
+      } else if (section === "practice") {
+        scrollTo(story.offsetTop + span * 0.21);
+      }
+    },
+    [prefersReduced, scrollTo]
+  );
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash) return;
+    const sectionMap: Record<string, NavSection> = {
+      "#practice": "practice",
+      "#manifesto": "manifesto",
+      "#work": "work",
+      "#contact": "contact",
+    };
+    const target = sectionMap[hash];
+    if (!target) return;
+
+    const timer = window.setTimeout(() => {
+      handleNavigate(target);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [handleNavigate]);
 
   const handleSelectProject = useCallback(
     (project: Project, originRect: DOMRect) => {
@@ -119,5 +149,13 @@ export default function HomeExperience() {
 
       <MagneticCursor />
     </div>
+  );
+}
+
+export default function HomeExperience() {
+  return (
+    <SmoothScroll>
+      <HomeContent />
+    </SmoothScroll>
   );
 }

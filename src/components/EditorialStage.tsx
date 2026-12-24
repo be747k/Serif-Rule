@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowDown,
@@ -264,6 +265,15 @@ function eBack(t: number): number {
 
 function seg(p: number, a: number, b: number): number {
   return clamp((p - a) / (b - a), 0, 1);
+}
+
+function smoothstep(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+}
+
+function damp(cur: number, target: number, lambda: number, dt: number): number {
+  return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 }
 
 function getLayoutMetrics(
@@ -553,6 +563,7 @@ export default function EditorialStage({
   const practiceWordRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const practiceSubRef = useRef<HTMLDivElement | null>(null);
   const captionWrapRef = useRef<HTMLDivElement | null>(null);
+  const captionLinkRef = useRef<HTMLAnchorElement | null>(null);
   const cap1Ref = useRef<HTMLDivElement | null>(null);
   const cap2Ref = useRef<HTMLDivElement | null>(null);
   const cap3Ref = useRef<HTMLDivElement | null>(null);
@@ -592,7 +603,7 @@ export default function EditorialStage({
         {
           duration: 560,
           delay: idx * 38,
-          easing: "cubic-bezier(.2,.8,.2,1)",
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           fill: "both",
         }
       );
@@ -645,12 +656,23 @@ export default function EditorialStage({
 
     const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
     let sy = window.scrollY;
+    const initRect = storyEl.getBoundingClientRect();
+    const initStoryTop = initRect.top + sy;
+    const initSpan = Math.max(1, storyEl.offsetHeight - window.innerHeight);
+    const initRawP = clamp((sy - initStoryTop) / initSpan, 0, 1);
+
     const cardP = new Float32Array(6);
+    cardP.fill(initRawP);
     const hoverPulls = new Float32Array(6);
     const mountStart = performance.now();
+    let lastTime = 0;
     let rafId = 0;
 
     const tick = (now: number) => {
+      const dt =
+        lastTime === 0 ? 1 / 60 : Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
       const targetY = window.scrollY;
       const metrics = getLayoutMetrics(
         window.innerWidth,
@@ -658,36 +680,35 @@ export default function EditorialStage({
         heroBottomRef.current
       );
       const { Hh, isMobile, isCompact, cw, ch } = metrics;
-      const snappyTouch = isMobile || coarsePointer;
+      const isTouchLike = isCompact || coarsePointer;
 
-      const syLerp = snappyTouch ? 0.32 : 0.15;
-      sy += (targetY - sy) * syLerp;
-      if (Math.abs(targetY - sy) < 0.5) sy = targetY;
+      sy = damp(sy, targetY, isTouchLike ? 13 : 10, dt);
+      if (Math.abs(targetY - sy) < 0.25) sy = targetY;
 
       const rect = storyEl.getBoundingClientRect();
       const storyTop = rect.top + targetY;
       const storySpan = Math.max(1, storyEl.offsetHeight - Hh);
       const rawP = clamp((sy - storyTop) / storySpan, 0, 1);
-      heroVisibleRef.current = rawP <= 0.08;
+      heroVisibleRef.current = rawP <= 0.1;
 
-      // 1. Hero Header exits immediately on pixel 1 inside the sticky stage (p: 0.00 -> 0.09 desktop, 0.00 -> 0.07 compact)
+      // 1. Hero Header lifts and fades softly from pixel 1 inside the sticky stage (0.00 -> 0.12)
       const heroOverlay = heroOverlayRef.current;
       if (heroOverlay) {
-        const heroExit = eOut(seg(rawP, 0.0, isCompact ? 0.07 : 0.09));
+        const heroExit = smoothstep(seg(rawP, 0.0, 0.12));
         heroOverlay.style.opacity = (1 - heroExit).toFixed(3);
-        heroOverlay.style.transform = `translate3d(0, ${(-56 * heroExit).toFixed(
+        heroOverlay.style.transform = `translate3d(0, ${(-36 * heroExit).toFixed(
           1
-        )}px, 0) scale(${(1 - 0.04 * heroExit).toFixed(4)})`;
+        )}px, 0) scale(${(1 - 0.025 * heroExit).toFixed(4)})`;
         heroOverlay.style.visibility = heroExit >= 0.999 ? "hidden" : "visible";
       }
       if (heroCtaRef.current) {
-        heroCtaRef.current.style.pointerEvents = rawP < 0.06 ? "auto" : "none";
+        heroCtaRef.current.style.pointerEvents = rawP < 0.08 ? "auto" : "none";
       }
 
       const elapsedSec = (now - mountStart) / 1000;
 
-      const cardsDisabled = rawP > 0.79;
-      const sweepGlobal = seg(rawP, 0.45, 0.78) * 5;
+      const cardsDisabled = rawP > 0.83;
+      const sweepGlobal = seg(rawP, 0.5, 0.82) * 5;
       const nearestArc = clamp(Math.round(sweepGlobal), 0, 5);
 
       if (nearestArc !== lastArcIdxRef.current) {
@@ -701,16 +722,16 @@ export default function EditorialStage({
         const el = cardRefs.current[i];
         if (!el) continue;
 
-        const k = (snappyTouch ? 0.26 : 0.16) + (5 - i) * 0.015;
-        cardP[i] += (rawP - cardP[i]) * k;
-        if (Math.abs(rawP - cardP[i]) < 0.0005) cardP[i] = rawP;
+        const cardLambda = Math.max(5.4, 7.5 - i * 0.35);
+        cardP[i] = damp(cardP[i], rawP, cardLambda, dt);
+        if (Math.abs(rawP - cardP[i]) < 0.0002) cardP[i] = rawP;
         const cp = cardP[i];
 
-        // Re-timed phases: immediate pixel-1 scatter, zero dead zones
-        const pScat = eIO(seg(cp, 0.0, 0.14));
-        const pPile = eIO(seg(cp, 0.26, 0.37));
-        const pArc = eIO(seg(cp, 0.37, 0.45));
-        const pRot = seg(cp, 0.45, 0.78) * 5;
+        // Balanced editorial runway: immediate pixel-1 scatter, generous dwell on each beat
+        const pScat = smoothstep(seg(cp, 0.0, 0.16));
+        const pPile = eIO(seg(cp, 0.3, 0.42));
+        const pArc = eIO(seg(cp, 0.42, 0.5));
+        const pRot = seg(cp, 0.5, 0.82) * 5;
 
         const poseFan = fanPose(i, metrics);
         const poseScat = scatPose(i, metrics);
@@ -728,7 +749,7 @@ export default function EditorialStage({
         const mountOffsetY = (1 - mEase) * (Hh * 0.42);
 
         const wantsPull = hoverIdxRef.current === i && !cardsDisabled ? 1 : 0;
-        hoverPulls[i] += (wantsPull - hoverPulls[i]) * 0.2;
+        hoverPulls[i] = damp(hoverPulls[i], wantsPull, 12, dt);
         const pull = hoverPulls[i];
 
         const yFinal = pose.y + mountOffsetY - pull * 26;
@@ -737,7 +758,7 @@ export default function EditorialStage({
         const xFinal = pose.x - cw / 2;
         const topFinal = yFinal - ch / 2;
 
-        const inArc = seg(cp, 0.39, 0.45);
+        const inArc = smoothstep(seg(cp, 0.44, 0.5));
         const arcDist = Math.abs(i - pRot);
         const arcOpacity =
           inArc > 0 ? lerp(1, arcDist < 0.75 || pull > 0.2 ? 1 : 0.42, inArc) : 1;
@@ -761,22 +782,24 @@ export default function EditorialStage({
         el.style.zIndex = String(zBase);
       }
 
-      // Phase 2 Practice Statement: overlaps hero exit cleanly (0.06 -> 0.14), holds to 0.24, exits 0.24 -> 0.29
+      // Phase 2 Practice Statement: gently enters 0.09 -> 0.18, holds 0.18 -> 0.28, exits 0.28 -> 0.35
       const pracEl = practiceRef.current;
       if (pracEl) {
-        const enter = seg(rawP, 0.06, 0.14);
-        const exit = 1 - seg(rawP, 0.24, 0.29);
-        const vis = enter * exit;
+        const enter = smoothstep(seg(rawP, 0.09, 0.18));
+        const exit = smoothstep(seg(rawP, 0.28, 0.35));
+        const vis = enter * (1 - exit);
+        const pracY = lerp(18, 0, enter) + lerp(0, -14, exit);
         pracEl.style.opacity = vis.toFixed(3);
+        pracEl.style.transform = `translate3d(0, ${pracY.toFixed(1)}px, 0)`;
         pracEl.style.pointerEvents = vis > 0.5 ? "auto" : "none";
 
         practiceWordRefs.current.forEach((wordEl, idx) => {
           if (!wordEl) return;
-          const start = idx * 0.055;
-          const wp = eOut(clamp((enter - start) / 0.45, 0, 1));
-          const blur = (1 - wp) * 5;
+          const start = idx * 0.05;
+          const wp = smoothstep(clamp((enter - start) / 0.5, 0, 1));
+          const blur = (1 - wp) * 4;
           wordEl.style.opacity = wp.toFixed(3);
-          wordEl.style.transform = `translate3d(0, ${((1 - wp) * 0.28).toFixed(
+          wordEl.style.transform = `translate3d(0, ${((1 - wp) * 0.24).toFixed(
             3
           )}em, 0)`;
           wordEl.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
@@ -784,7 +807,7 @@ export default function EditorialStage({
 
         const sub = practiceSubRef.current;
         if (sub) {
-          const sp = eOut(seg(rawP, 0.09, 0.15));
+          const sp = smoothstep(seg(rawP, 0.12, 0.2));
           sub.style.opacity = sp.toFixed(3);
           sub.style.transform = `translate3d(0, ${((1 - sp) * 14).toFixed(1)}px, 0)`;
         }
@@ -793,17 +816,20 @@ export default function EditorialStage({
       // Phase 4 Mask-Slide Caption Stack
       const capWrap = captionWrapRef.current;
       if (capWrap) {
-        const cIn = seg(rawP, 0.4, 0.45);
-        const cOut = 1 - seg(rawP, 0.75, 0.79);
+        const cIn = smoothstep(seg(rawP, 0.46, 0.52));
+        const cOut = 1 - smoothstep(seg(rawP, 0.79, 0.83));
         const cVis = cIn * cOut;
         capWrap.style.opacity = cVis.toFixed(3);
         capWrap.style.transform = `translate3d(0, ${((1 - cIn) * 14).toFixed(1)}px, 0)`;
+        if (captionLinkRef.current) {
+          captionLinkRef.current.style.pointerEvents = cVis > 0.5 ? "auto" : "none";
+        }
       }
 
-      // Phase 5 Center Clip-Path Portal Reveal (0.78 -> 0.92, zero lag gating)
+      // Phase 5 Center Clip-Path Portal Reveal (0.82 -> 0.96)
       const portal = portalRef.current;
       if (portal) {
-        const pSky = eIO(seg(rawP, 0.78, 0.92));
+        const pSky = eIO(seg(rawP, 0.82, 0.96));
         if (pSky <= 0.001) {
           portal.style.visibility = "hidden";
           portal.style.clipPath = "inset(42% 40% 42% 40%)";
@@ -815,40 +841,40 @@ export default function EditorialStage({
             2
           )}% ${topB.toFixed(2)}% ${sideX.toFixed(2)}%)`;
 
-          const textEnter = seg(rawP, 0.84, 0.93);
+          const textEnter = seg(rawP, 0.87, 0.96);
           portalTopWordRefs.current.forEach((wEl, idx) => {
             if (!wEl) return;
-            const wp = eOut(clamp((textEnter - idx * 0.1) / 0.55, 0, 1));
+            const wp = smoothstep(clamp((textEnter - idx * 0.1) / 0.55, 0, 1));
             wEl.style.opacity = wp.toFixed(3);
-            wEl.style.transform = `translate3d(0, ${((1 - wp) * 0.35).toFixed(
-              3
-            )}em, 0)`;
-            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 6).toFixed(2)}px)` : "none";
+            wEl.style.transform = `translate3d(0, ${((1 - wp) * 16).toFixed(
+              1
+            )}px, 0)`;
+            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 4).toFixed(2)}px)` : "none";
           });
 
           portalBotWordRefs.current.forEach((wEl, idx) => {
             if (!wEl) return;
-            const wp = eOut(clamp((textEnter - 0.12 - idx * 0.09) / 0.55, 0, 1));
+            const wp = smoothstep(clamp((textEnter - 0.12 - idx * 0.09) / 0.55, 0, 1));
             wEl.style.opacity = wp.toFixed(3);
-            wEl.style.transform = `translate3d(0, ${((1 - wp) * 0.35).toFixed(
-              3
-            )}em, 0)`;
-            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 6).toFixed(2)}px)` : "none";
+            wEl.style.transform = `translate3d(0, ${((1 - wp) * 16).toFixed(
+              1
+            )}px, 0)`;
+            wEl.style.filter = wp < 0.99 ? `blur(${((1 - wp) * 4).toFixed(2)}px)` : "none";
           });
 
           if (portalRuleRef.current) {
-            const rp = eOut(seg(rawP, 0.82, 0.92));
+            const rp = smoothstep(seg(rawP, 0.85, 0.95));
             portalRuleRef.current.style.transform = `scaleY(${rp.toFixed(3)})`;
           }
 
           if (portalEmblemRef.current) {
-            portalEmblemRef.current.style.opacity = eOut(
-              seg(rawP, 0.82, 0.9)
+            portalEmblemRef.current.style.opacity = smoothstep(
+              seg(rawP, 0.85, 0.94)
             ).toFixed(3);
           }
 
           if (portalDimRef.current) {
-            const dim = window.innerWidth < 768 ? 0 : seg(rawP, 0.95, 1.0);
+            const dim = window.innerWidth < 768 ? 0 : smoothstep(seg(rawP, 0.96, 1.0));
             portalDimRef.current.style.opacity = dim.toFixed(3);
           }
         }
@@ -942,6 +968,17 @@ export default function EditorialStage({
             ))}
           </div>
 
+          <div className="mt-6 flex justify-center">
+            <Link
+              href="/work"
+              data-cursor="link"
+              className="inline-flex items-center gap-1.5 border-b border-[#D2D2D7] pb-0.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6E73] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
+            >
+              <span>View full archive &amp; process</span>
+              <span aria-hidden="true">&rarr;</span>
+            </Link>
+          </div>
+
           <div className="mt-20 border-y border-[#D2D2D7] py-16 text-center">
             <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#86868B]">
               THE PRACTICE
@@ -974,7 +1011,7 @@ export default function EditorialStage({
     <section
       id="story"
       ref={storyRef}
-      className="relative h-[380vh] w-full bg-[#FFFFFF] max-lg:h-[310vh]"
+      className="relative h-[490vh] w-full bg-[#FFFFFF] max-lg:h-[420vh]"
     >
       {/* Sticky Viewport Stage (Hero Header lives INSIDE so scroll drives exit from pixel 1) */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#FFFFFF]">
@@ -1169,6 +1206,16 @@ export default function EditorialStage({
               {activeProject.index} / 06 &nbsp;&nbsp; CLICK ANY CARD TO INSPECT
             </div>
           </div>
+          <Link
+            ref={captionLinkRef}
+            href="/work"
+            data-cursor="link"
+            style={{ pointerEvents: "none" }}
+            className="mt-3 inline-flex items-center gap-1.5 border-b border-[#D2D2D7] pb-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#6E6E73] transition-colors duration-200 hover:border-[#0071E3] hover:text-[#0071E3]"
+          >
+            <span>View full archive &amp; process</span>
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
         </div>
 
         {/* Phase 5: Center Clip-Path Portal Reveal (pure Black #000000) */}
