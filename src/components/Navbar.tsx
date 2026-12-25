@@ -15,6 +15,7 @@ export type NavSection =
 interface NavbarProps {
   onNavigate: (section: NavSection) => void;
   onOpenInquiry: () => void;
+  hiddenForPreloader?: boolean;
 }
 
 const NAV_ITEMS: { label: string; target: NavSection }[] = [
@@ -31,7 +32,11 @@ const SMOOTH_EASE = [0.32, 0.72, 0, 1] as const;
 const MENU_CURVE_BENT = "M100,0 L100,1000 Q35,500 100,0 Z";
 const MENU_CURVE_FLAT = "M100,0 L100,1000 Q100,500 100,0 Z";
 
-export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
+export default function Navbar({
+  onNavigate,
+  onOpenInquiry,
+  hiddenForPreloader = false,
+}: NavbarProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const isWork = pathname === "/work";
@@ -113,10 +118,14 @@ export default function Navbar({ onNavigate, onOpenInquiry }: NavbarProps) {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color] duration-500 ease-out max-md:h-[64px] ${
+        className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color,opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:h-[64px] ${
           darkMode
             ? "border-[#2C2C2E] bg-[#000000]/85 text-[#FFFFFF]"
             : "border-[#D2D2D7] bg-[#FFFFFF]/[0.88] text-[#000000]"
+        } ${
+          hiddenForPreloader
+            ? "pointer-events-none -translate-y-3 opacity-0"
+            : "translate-y-0 opacity-100"
         }`}
       >
         <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between px-8 max-md:px-4">

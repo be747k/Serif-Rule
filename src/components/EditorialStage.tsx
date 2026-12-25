@@ -26,10 +26,16 @@ import PortalTrailLayer from "@/components/PortalTrailLayer";
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
+export interface PreloaderState {
+  active: boolean;
+  navReady: boolean;
+}
+
 interface EditorialStageProps {
   onSelectProject: (project: Project, originRect: DOMRect) => void;
   onOpenInquiry: () => void;
   onExploreWork: () => void;
+  onPreloaderStateChange?: (state: PreloaderState) => void;
   prefersReduced: boolean;
 }
 
@@ -58,15 +64,35 @@ const HERO_STATES = [
 ] as const;
 
 const SWAP_EASE = [0.22, 1, 0.36, 1] as const;
-const SWEEP_START = 0.15;
-const SWEEP_END = 0.72;
-const PORTAL_START = 0.74;
-const PORTAL_END = 0.88;
+export const SWEEP_START = 0.18;
+const SWEEP_END = 0.74;
+const PORTAL_START = 0.76;
+const PORTAL_END = 0.9;
 const PROJECT_COUNT = PROJECTS.length;
 const LAST_INDEX = PROJECT_COUNT - 1;
 
+let hasPlayedPreloader = false;
+export function shouldRunInitialPreloader(): boolean {
+  return !hasPlayedPreloader;
+}
+
 // Visual slots -2..7 wrap PROJECTS circularly so both flanks stay populated from card 01 to card 06.
 const VISUAL_SLOTS = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
+
+// 6 unique slots in exact left-to-right filmstrip order (wrapping PROJECTS 4, 5, 0, 1, 2, 3) for zero crossing paths.
+const HERO_ARC_SLOTS = [-2, -1, 0, 1, 2, 3] as const;
+const HERO_ARC_INDEX_BY_SLOT = new Map<number, number>(
+  HERO_ARC_SLOTS.map((slot, idx) => [slot, idx])
+);
+
+const DEG_TO_RAD = Math.PI / 180;
+
+// Preloader circular ring angles (degrees, 0° = 3 o'clock, -90° = 12 o'clock).
+// Balanced 360° circle mapping smoothly into the left-to-right U-arc during handoff.
+const PRELOADER_RING_DEG: readonly number[] = [-146, 152, 102, 44, -24, -88];
+
+// Stagger order sweeps clockwise from 12 o'clock (slot 3 at -88° first).
+const PRELOADER_STAGGER_ORDER: readonly number[] = [5, 4, 3, 2, 1, 0];
 
 function wrapIndex(slot: number): number {
   return ((slot % PROJECT_COUNT) + PROJECT_COUNT) % PROJECT_COUNT;
@@ -107,21 +133,21 @@ interface FilmstripMetrics {
   W: number;
   Hh: number;
   isMobile: boolean;
+  isPortraitTablet: boolean;
+  isCompact: boolean;
+  navH: number;
   cardW: number;
   cardH: number;
   gap: number;
-  startScale: number;
-  startCenterY: number;
   galleryCenterY: number;
 }
 
-function getFilmstripMetrics(
-  W: number,
-  Hh: number,
-  heroBottom: number
-): FilmstripMetrics {
+function getFilmstripMetrics(W: number, Hh: number): FilmstripMetrics {
   const isMobile = W < 640;
+  const isPortraitTablet = W >= 640 && W <= 1120 && Hh > W;
+  const isCompact = isMobile || isPortraitTablet;
   const isTablet = W >= 640 && W < 1024;
+  const navH = W < 768 ? 64 : 72;
   const gap = isMobile ? 12 : isTablet ? 16 : 20;
 
   let cardW: number;
@@ -140,27 +166,154 @@ function getFilmstripMetrics(
     cardW = (cardH * 16) / 9;
   }
 
-  const startScale = isMobile ? 1.0 : 0.94;
-  const resolvedHeroBottom =
-    heroBottom > 0 ? heroBottom : Hh * (isMobile ? 0.42 : 0.41);
-  const bottomReserve = isMobile ? 190 : 54;
-  const availH = Math.max(cardH + 16, Hh - bottomReserve - resolvedHeroBottom);
-  const topGap = isMobile
-    ? clamp((availH - cardH) * 0.4, 24, 48)
-    : clamp((availH - cardH) * 0.38, 30, 68);
-  const startCenterY = resolvedHeroBottom + topGap + cardH / 2;
-  const galleryCenterY = Hh * (isMobile ? 0.39 : 0.47);
+  const galleryCenterY = Hh * (isMobile ? 0.4 : 0.47);
 
   return {
     W,
     Hh,
     isMobile,
+    isPortraitTablet,
+    isCompact,
+    navH,
     cardW,
     cardH,
     gap,
-    startScale,
-    startCenterY,
     galleryCenterY,
+  };
+}
+
+interface HeroArcPose {
+  x: number;
+  y: number;
+  rot: number;
+}
+
+interface HeroArcLayout {
+  preCenterX: number;
+  preCenterY: number;
+  preW: number;
+  preRx: number;
+  preRy: number;
+  arcW: number;
+  arcH: number;
+  poses: HeroArcPose[];
+}
+
+function getHeroArcLayout(
+  W: number,
+  Hh: number,
+  heroW: number,
+  heroH: number,
+  heroBottom: number,
+  isMobile: boolean,
+  isPortraitTablet: boolean
+): HeroArcLayout {
+  const preCenterX = W / 2;
+  const preCenterY = Hh / 2;
+
+  const preW = isMobile
+    ? clamp(W * 0.21, 74, 96)
+    : clamp(W * 0.095, 108, 144);
+  const preRx = isMobile
+    ? W * 0.34
+    : clamp(Math.min(W, Hh) * 0.34, 195, 315);
+  const preRy = isMobile
+    ? clamp(Hh * 0.27, 155, 235)
+    : clamp(Math.min(W, Hh) * 0.34, 175, 290);
+
+  let arcW: number;
+  let arcH: number;
+  let poses: HeroArcPose[];
+
+  if (isMobile) {
+    const navH = 64;
+    const heroCenterY = navH + (Hh - navH) / 2;
+    const resolvedHeroH = heroH > 0 ? heroH : 220;
+    const heroTop = heroCenterY - resolvedHeroH / 2;
+    const heroBot = heroCenterY + resolvedHeroH / 2;
+    const upperSpace = Math.max(120, heroTop - navH);
+
+    arcW = clamp(Math.min(W * 0.3, (upperSpace * 0.42 * 16) / 9), 94, 140);
+    arcH = (arcW * 9) / 16;
+
+    const clearance = upperSpace < 220 ? 16 : 20;
+    const upBandTop = navH + 10 + arcH * 0.56;
+    const upBandBot = Math.max(
+      upBandTop + 16,
+      heroTop - clearance - arcH * 0.64
+    );
+    const topCenterY = lerp(upBandTop, upBandBot, upperSpace < 220 ? 0.12 : 0.22);
+    const upperSideY = lerp(upBandTop, upBandBot, upperSpace < 220 ? 0.92 : 0.88);
+
+    const lowBandTop = heroBot + clearance + arcH * 0.64;
+    const lowBandBot = Math.max(lowBandTop + 16, Hh - 14 - arcH * 0.56);
+    const lowerSideY = lerp(
+      lowBandTop,
+      lowBandBot,
+      upperSpace < 220 ? 0.08 : 0.12
+    );
+    const botCenterY = lerp(
+      lowBandTop,
+      lowBandBot,
+      upperSpace < 220 ? 0.88 : 0.78
+    );
+
+    const sideX = W * (W < 400 ? 0.18 : 0.19);
+    poses = [
+      { x: sideX, y: upperSideY, rot: -12 },
+      { x: sideX, y: lowerSideY, rot: 11 },
+      { x: W / 2, y: topCenterY, rot: -2 },
+      { x: W - sideX, y: upperSideY, rot: 12 },
+      { x: W - sideX, y: lowerSideY, rot: -11 },
+      { x: W / 2, y: botCenterY, rot: 2 },
+    ];
+  } else if (isPortraitTablet) {
+    arcW = clamp(W * 0.28, 175, 228);
+    arcH = (arcW * 9) / 16;
+    const topArcY = Math.max(heroBottom + arcH * 0.65 + 38, Hh * 0.58);
+    const midArcY = Math.max(topArcY + arcH * 1.05, Hh * 0.76);
+    const botArcY = Math.max(midArcY + arcH * 0.95, Hh * 0.9);
+    poses = [
+      { x: W * 0.11, y: topArcY, rot: -15 },
+      { x: W * 0.25, y: midArcY, rot: -9 },
+      { x: W * 0.37, y: botArcY, rot: -4 },
+      { x: W * 0.63, y: botArcY, rot: 4 },
+      { x: W * 0.75, y: midArcY, rot: 9 },
+      { x: W * 0.89, y: topArcY, rot: 15 },
+    ];
+  } else {
+    arcW = clamp(W * 0.205, 220, 305);
+    arcH = (arcW * 9) / 16;
+    if (arcH > Hh * 0.22) {
+      arcH = Hh * 0.22;
+      arcW = (arcH * 16) / 9;
+    }
+    const sideHalfSpan = Math.min(
+      Math.max(W * 0.435, heroW / 2 + arcW * 0.56 + 34),
+      W * 0.455
+    );
+    const midY = Math.max(Hh * 0.51, 72 + arcH * 0.72 + 24);
+    const lowY = Math.max(heroBottom + arcH * 0.62 + 34, Hh * 0.8);
+    const botY = Math.max(heroBottom + arcH * 0.56 + 88, Hh * 0.92);
+    poses = [
+      { x: W / 2 - sideHalfSpan, y: midY + 8, rot: -17 },
+      { x: W * 0.205, y: lowY, rot: -11 },
+      { x: W * 0.382, y: botY, rot: -5 },
+      { x: W * 0.618, y: botY, rot: 5 },
+      { x: W * 0.795, y: lowY, rot: 11 },
+      { x: W / 2 + sideHalfSpan, y: midY - 6, rot: 17 },
+    ];
+  }
+
+  return {
+    preCenterX,
+    preCenterY,
+    preW,
+    preRx,
+    preRy,
+    arcW,
+    arcH,
+    poses,
   };
 }
 
@@ -310,7 +463,7 @@ function PersistentHeroBadge({
 
 function FilmstripPlate({ project }: { project: Project }) {
   return (
-    <div className="relative aspect-video h-full w-full overflow-hidden rounded-[2px] border border-[#D2D2D7] bg-[#F5F5F7] transition-colors duration-200 group-hover:border-[#1D1D1F]/30">
+    <div className="relative aspect-video h-full w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#F5F5F7] transition-colors duration-200 group-hover:border-[#0071E3]">
       {project.image ? (
         <img
           src={project.image}
@@ -351,18 +504,30 @@ export default function EditorialStage({
   onSelectProject,
   onOpenInquiry,
   onExploreWork,
+  onPreloaderStateChange,
   prefersReduced,
 }: EditorialStageProps) {
   const { scrollTo } = useSmoothScroll();
+  const [initialPreloader] = useState(() => shouldRunInitialPreloader());
+  const [preloaderActive, setPreloaderActive] = useState(initialPreloader);
+
   const storyRef = useRef<HTMLElement | null>(null);
+  const preloaderBgRef = useRef<HTMLDivElement | null>(null);
+  const preloaderCenterRef = useRef<HTMLDivElement | null>(null);
+  const preloaderBarRef = useRef<HTMLSpanElement | null>(null);
+
   const heroOverlayRef = useRef<HTMLDivElement | null>(null);
   const heroBlockRef = useRef<HTMLDivElement | null>(null);
-  const heroBottomRef = useRef<number>(0);
   const heroCtaRef = useRef<HTMLDivElement | null>(null);
-  const mobileHeroMetaRef = useRef<HTMLDivElement | null>(null);
+  const heroBoundsRef = useRef<{ width: number; height: number; bottom: number }>({
+    width: 0,
+    height: 0,
+    bottom: 0,
+  });
 
   const slotRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const galleryTopRef = useRef<HTMLDivElement | null>(null);
+  const gallerySlashRef = useRef<HTMLDivElement | null>(null);
   const captionWrapRef = useRef<HTMLDivElement | null>(null);
   const captionActionRef = useRef<HTMLButtonElement | null>(null);
   const galleryBottomRef = useRef<HTMLDivElement | null>(null);
@@ -387,7 +552,13 @@ export default function EditorialStage({
   const activeFloatRef = useRef(0);
   const rawPRef = useRef(0);
   const heroVisibleRef = useRef(true);
+  const preloaderActiveRef = useRef(initialPreloader);
+  const onPreloaderChangeRef = useRef(onPreloaderStateChange);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    onPreloaderChangeRef.current = onPreloaderStateChange;
+  }, [onPreloaderStateChange]);
 
   const scrollToCard = useCallback(
     (index: number) => {
@@ -404,45 +575,57 @@ export default function EditorialStage({
 
   useEffect(() => {
     if (prefersReduced) {
+      hasPlayedPreloader = true;
+      preloaderActiveRef.current = false;
+      setPreloaderActive(false);
       setHeroStateIdx(0);
+      onPreloaderChangeRef.current?.({ active: false, navReady: true });
       return;
     }
     const id = window.setInterval(() => {
-      if (document.visibilityState === "visible" && heroVisibleRef.current) {
+      if (
+        document.visibilityState === "visible" &&
+        heroVisibleRef.current &&
+        !preloaderActiveRef.current
+      ) {
         setHeroStateIdx((prev) => (prev + 1) % HERO_STATES.length);
       }
     }, 3800);
     return () => window.clearInterval(id);
   }, [prefersReduced]);
 
-  const measureHeroBottom = useCallback(() => {
+  const measureHeroBounds = useCallback(() => {
     const el = heroBlockRef.current;
     if (!el) return;
-    const nextBottom = el.offsetTop + el.offsetHeight;
-    if (nextBottom > 0) heroBottomRef.current = nextBottom;
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    const bottom = el.offsetTop + height;
+    if (width > 0 && height > 0) {
+      heroBoundsRef.current = { width, height, bottom };
+    }
   }, []);
 
   useIsomorphicLayoutEffect(() => {
-    measureHeroBottom();
-  }, [measureHeroBottom, prefersReduced]);
+    measureHeroBounds();
+  }, [measureHeroBounds, prefersReduced]);
 
   useEffect(() => {
     const el = heroBlockRef.current;
     if (!el) return;
 
-    const handleResize = () => measureHeroBottom();
+    const handleResize = () => measureHeroBounds();
     window.addEventListener("resize", handleResize);
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => measureHeroBottom());
+      ro = new ResizeObserver(() => measureHeroBounds());
       ro.observe(el);
     }
 
     let active = true;
     if (typeof document !== "undefined" && document.fonts?.ready) {
       document.fonts.ready.then(() => {
-        if (active) measureHeroBottom();
+        if (active) measureHeroBounds();
       });
     }
 
@@ -451,7 +634,7 @@ export default function EditorialStage({
       window.removeEventListener("resize", handleResize);
       ro?.disconnect();
     };
-  }, [measureHeroBottom]);
+  }, [measureHeroBounds]);
 
   useEffect(() => {
     if (prefersReduced) return;
@@ -466,10 +649,54 @@ export default function EditorialStage({
     const initSpan = Math.max(1, storyEl.offsetHeight - window.innerHeight);
     const initRawP = clamp((sy - initStoryTop) / initSpan, 0, 1);
 
+    const skipPreloader =
+      hasPlayedPreloader || initRawP > 0.02 || Boolean(window.location.hash);
+
+    let preloaderDone = skipPreloader;
+    let phase: "loading" | "handoff" | "done" = skipPreloader
+      ? "done"
+      : "loading";
+    let navNotified = skipPreloader;
+    let loadElapsed = 0;
+    let loadP = skipPreloader ? 1 : 0;
+    let handoffT = skipPreloader ? 1 : 0;
+    let loadedCount = 0;
+
+    const imageUrls = PROJECTS.map((p) => p.image).filter(
+      (url): url is string => Boolean(url)
+    );
+    const totalImages = imageUrls.length;
+    const preloadedImages: HTMLImageElement[] = [];
+
+    if (skipPreloader) {
+      hasPlayedPreloader = true;
+      preloaderActiveRef.current = false;
+      setPreloaderActive(false);
+      onPreloaderChangeRef.current?.({ active: false, navReady: true });
+    } else {
+      preloaderActiveRef.current = true;
+      setPreloaderActive(true);
+      onPreloaderChangeRef.current?.({ active: true, navReady: false });
+
+      if (totalImages > 0) {
+        for (const url of imageUrls) {
+          const img = new window.Image();
+          const markLoaded = () => {
+            loadedCount += 1;
+          };
+          img.onload = markLoaded;
+          img.onerror = markLoaded;
+          img.src = url;
+          if (img.complete) {
+            markLoaded();
+          }
+          preloadedImages.push(img);
+        }
+      }
+    }
+
     let trackFloat = seg(initRawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
     const hoverPulls = new Float32Array(VISUAL_SLOTS.length);
-    let introElapsed = 0;
-    let introFinished = initRawP >= 0.04;
     let lastTime = 0;
     let rafId = 0;
 
@@ -481,58 +708,165 @@ export default function EditorialStage({
       const targetY = window.scrollY;
       const metrics = getFilmstripMetrics(
         window.innerWidth,
-        window.innerHeight,
-        heroBottomRef.current
+        window.innerHeight
       );
       const {
         W,
         Hh,
         isMobile,
+        isPortraitTablet,
+        navH,
         cardW,
         cardH,
         gap,
-        startScale,
-        startCenterY,
         galleryCenterY,
       } = metrics;
+
+      const fallbackHeroW = isMobile ? Math.min(340, W - 24) : 560;
+      const fallbackHeroH = isMobile ? 220 : 250;
+      const fallbackHeroBottom = isMobile ? Hh * 0.65 : Hh * 0.5;
+      const heroW =
+        heroBoundsRef.current.width > 0
+          ? heroBoundsRef.current.width
+          : fallbackHeroW;
+      const heroH =
+        heroBoundsRef.current.height > 0
+          ? heroBoundsRef.current.height
+          : fallbackHeroH;
+      const heroBottom =
+        heroBoundsRef.current.bottom > 0
+          ? heroBoundsRef.current.bottom
+          : fallbackHeroBottom;
+
+      const arc = getHeroArcLayout(
+        W,
+        Hh,
+        heroW,
+        heroH,
+        heroBottom,
+        isMobile,
+        isPortraitTablet
+      );
+
       const isTouchLike = isMobile || W < 1024 || coarsePointer;
 
-      sy = damp(sy, targetY, isTouchLike ? 13 : 10, dt);
-      if (Math.abs(targetY - sy) < 0.25) sy = targetY;
+      if (!preloaderDone) {
+        sy = 0;
+      } else {
+        sy = damp(sy, targetY, isTouchLike ? 13 : 10, dt);
+        if (Math.abs(targetY - sy) < 0.25) sy = targetY;
+      }
 
       const rect = storyEl.getBoundingClientRect();
       const storyTop = rect.top + targetY;
       const storySpan = Math.max(1, storyEl.offsetHeight - Hh);
-      const rawP = clamp((sy - storyTop) / storySpan, 0, 1);
+      const rawP = preloaderDone ? clamp((sy - storyTop) / storySpan, 0, 1) : 0;
       rawPRef.current = rawP;
-      heroVisibleRef.current = rawP <= 0.08;
+      heroVisibleRef.current = preloaderDone && rawP <= 0.08;
 
-      // Hero lifts and fades softly on pixel 1 (0.00 -> 0.12)
-      const heroOverlay = heroOverlayRef.current;
-      if (heroOverlay) {
-        const heroExit = smoothstep(seg(rawP, 0.0, 0.12));
-        heroOverlay.style.opacity = (1 - heroExit).toFixed(3);
-        heroOverlay.style.transform = `translate3d(0, ${(-40 * heroExit).toFixed(
-          1
-        )}px, 0) scale(${(1 - 0.025 * heroExit).toFixed(4)})`;
-        heroOverlay.style.visibility = heroExit >= 0.999 ? "hidden" : "visible";
+      // Advance preloader state machine
+      if (phase === "loading") {
+        loadElapsed += dt;
+        const allLoaded = totalImages === 0 || loadedCount >= totalImages;
+        const minTimeProgress = clamp(loadElapsed / 1.55, 0, 1);
+        const imgProgress =
+          totalImages === 0 ? 1 : loadedCount / Math.max(1, totalImages);
+        const targetLoadP =
+          loadElapsed >= 2.25
+            ? 1
+            : Math.min(minTimeProgress, allLoaded ? 1 : 0.35 + 0.6 * imgProgress);
+        loadP = damp(loadP, targetLoadP, 7.5, dt);
+        if (targetLoadP >= 1 && loadP > 0.992) {
+          loadP = 1;
+          phase = "handoff";
+        }
+      } else if (phase === "handoff") {
+        handoffT = clamp(handoffT + dt / 0.95, 0, 1);
+        if (!navNotified && handoffT >= 0.4) {
+          navNotified = true;
+          onPreloaderChangeRef.current?.({ active: true, navReady: true });
+        }
+        if (handoffT >= 1) {
+          phase = "done";
+          preloaderDone = true;
+          hasPlayedPreloader = true;
+          preloaderActiveRef.current = false;
+          setPreloaderActive(false);
+          onPreloaderChangeRef.current?.({ active: false, navReady: true });
+        }
+      }
+
+      const hEase = phase === "loading" ? 0 : easeInOutCubic(handoffT);
+      const lockupAlpha =
+        phase === "done" ? 0 : 1 - smoothstep(seg(handoffT, 0.0, 0.36));
+      const bgAlpha =
+        phase === "done" ? 0 : 1 - smoothstep(seg(handoffT, 0.18, 0.72));
+      const heroReveal =
+        phase === "done" ? 1 : smoothstep(seg(handoffT, 0.38, 0.94));
+
+      // Preloader Backdrop & Center Lockup
+      if (preloaderBgRef.current) {
+        if (bgAlpha <= 0.002) {
+          preloaderBgRef.current.style.opacity = "0";
+          preloaderBgRef.current.style.visibility = "hidden";
+          preloaderBgRef.current.style.pointerEvents = "none";
+        } else {
+          preloaderBgRef.current.style.opacity = bgAlpha.toFixed(3);
+          preloaderBgRef.current.style.visibility = "visible";
+          preloaderBgRef.current.style.pointerEvents =
+            phase === "done" ? "none" : "auto";
+        }
+      }
+      if (preloaderCenterRef.current) {
+        if (lockupAlpha <= 0.002) {
+          preloaderCenterRef.current.style.opacity = "0";
+          preloaderCenterRef.current.style.visibility = "hidden";
+        } else {
+          preloaderCenterRef.current.style.opacity = lockupAlpha.toFixed(3);
+          preloaderCenterRef.current.style.visibility = "visible";
+          preloaderCenterRef.current.style.transform = `translate3d(0, ${(
+            (1 - lockupAlpha) *
+            -12
+          ).toFixed(1)}px, 0)`;
+        }
+      }
+      if (preloaderBarRef.current) {
+        preloaderBarRef.current.style.transform = `scaleX(${loadP.toFixed(4)})`;
+      }
+
+      // Hero Overlay (remains visibility: visible & scale(1) so KineticWord measures accurately)
+      const heroExit = smoothstep(seg(rawP, 0.0, 0.11));
+      const heroAlpha = heroReveal * (1 - heroExit);
+      const heroLiftY = (1 - heroReveal) * 20 - heroExit * 34;
+
+      if (heroBlockRef.current) {
+        heroBlockRef.current.style.opacity = heroAlpha.toFixed(3);
+        if (isMobile) {
+          const mobileHeroCenterY = navH + (Hh - navH) / 2;
+          heroBlockRef.current.style.top = `${mobileHeroCenterY.toFixed(1)}px`;
+          heroBlockRef.current.style.transform = `translate3d(0, calc(-50% + ${heroLiftY.toFixed(
+            1
+          )}px), 0)`;
+        } else {
+          heroBlockRef.current.style.top = "";
+          heroBlockRef.current.style.transform = `translate3d(0, ${heroLiftY.toFixed(
+            1
+          )}px, 0)`;
+        }
+      }
+      if (heroOverlayRef.current) {
+        heroOverlayRef.current.style.visibility =
+          heroExit >= 0.999 ? "hidden" : "visible";
       }
       if (heroCtaRef.current) {
-        heroCtaRef.current.style.pointerEvents = rawP < 0.05 ? "auto" : "none";
+        heroCtaRef.current.style.pointerEvents =
+          preloaderDone && rawP < 0.05 ? "auto" : "none";
       }
 
-      // Filmstrip glides up to dead center (0.00 -> 0.14)
-      const stripLift = smoothstep(seg(rawP, 0.0, 0.14));
-      const stripCenterY = lerp(startCenterY, galleryCenterY, stripLift);
-      const stripScale = lerp(startScale, 1.0, stripLift);
-      const stepX = (cardW + gap) * stripScale;
+      const preDriftRad =
+        phase === "loading" ? (loadP - 1) * 0.14 : (1 - hEase) * 0.0;
 
-      if (mobileHeroMetaRef.current) {
-        mobileHeroMetaRef.current.style.top = `${(startCenterY + cardH / 2 + 18).toFixed(1)}px`;
-        mobileHeroMetaRef.current.style.display = Hh < 700 ? "none" : "block";
-      }
-
-      // Horizontal sweep (0.15 -> 0.72)
+      // Filmstrip horizontal sweep (SWEEP_START -> SWEEP_END)
       const targetFloat = seg(rawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
       trackFloat = damp(trackFloat, targetFloat, isTouchLike ? 11 : 8.5, dt);
       if (Math.abs(targetFloat - trackFloat) < 0.0004) {
@@ -546,43 +880,136 @@ export default function EditorialStage({
         setActiveIndex(nearestIdx);
       }
 
-      // Black Portal expansion (0.74 -> 0.88) wired directly from the center 16:9 frame
-      const pPortal = easeInOutCubic(seg(rawP, PORTAL_START, PORTAL_END));
-      const portalFadeIn = smoothstep(seg(rawP, PORTAL_START, 0.81));
-      const centerCardFadeOut = smoothstep(seg(rawP, 0.75, 0.83));
-      const flanksFadeOut = smoothstep(seg(rawP, PORTAL_START, 0.81));
+      const morphT = easeInOutCubic(seg(rawP, 0.0, SWEEP_START));
+      const stepX = cardW + gap;
+      const inHeroHalo = preloaderDone && rawP < 0.08;
 
-      if (!introFinished) {
-        introElapsed += dt * (rawP > 0.025 ? 3.2 : 1);
-        if (introElapsed >= 1.57) {
-          introFinished = true;
-        }
-      }
+      // Obsidian Portal expansion (PORTAL_START -> PORTAL_END)
+      const pPortal = easeInOutCubic(seg(rawP, PORTAL_START, PORTAL_END));
+      const portalFadeIn = smoothstep(seg(rawP, PORTAL_START, 0.83));
+      const centerCardFadeOut = smoothstep(seg(rawP, 0.77, 0.85));
+      const flanksFadeOut = smoothstep(seg(rawP, PORTAL_START, 0.83));
+
+      const preScale = arc.preW / cardW;
+      const arcScale = arc.arcW / cardW;
 
       for (let s = 0; s < VISUAL_SLOTS.length; s++) {
         const el = slotRefs.current[s];
         if (!el) continue;
 
         const slot = VISUAL_SLOTS[s];
-        const d = Math.abs(slot - trackFloat);
-        const eased = smoothstep(clamp(d / 0.85, 0, 1));
-
-        const wantsHover = hoverSlotRef.current === s ? 1 : 0;
+        const arcIdx = HERO_ARC_INDEX_BY_SLOT.get(slot);
+        const wantsHover =
+          preloaderDone && rawP < 0.75 && hoverSlotRef.current === s ? 1 : 0;
         hoverPulls[s] = damp(hoverPulls[s], wantsHover, 12, dt);
         const hp = hoverPulls[s];
 
-        const baseGray = eased * 100;
-        const gray = lerp(baseGray, Math.min(baseGray, 25), hp);
-        const baseOpacity = lerp(1, 0.85, eased);
-        let opacity = lerp(baseOpacity, Math.max(baseOpacity, 0.96), hp);
-        let cardScale = stripScale * lerp(1, 0.985, eased);
+        const d = Math.abs(slot - trackFloat);
+        const eased = smoothstep(clamp(d / 0.85, 0, 1));
 
-        let xCenter = W / 2 + (slot - trackFloat) * stepX;
-        let yCenter = stripCenterY;
+        let filmX = W / 2 + (slot - trackFloat) * stepX;
+        let filmY = galleryCenterY;
+        const filmBaseScale = lerp(1, 0.985, eased);
+        const filmBaseGray = eased * 100;
+        const filmBaseOpacity = lerp(1, 0.85, eased);
+
+        let xCenter = filmX;
+        let yCenter = filmY;
+        let cardScale = filmBaseScale;
+        let cardRot = 0;
+        let gray = lerp(filmBaseGray, 0, hp);
+        let opacity = lerp(filmBaseOpacity, Math.max(filmBaseOpacity, 0.96), hp);
+        let zIndex = d < 0.35 ? 25 : 20 - Math.round(d);
+        let shadow =
+          d < 0.35 && rawP <= PORTAL_START && morphT > 0.8
+            ? "0 24px 60px rgba(0, 0, 0, 0.11)"
+            : "none";
+        let pointerEvents: "auto" | "none" = rawP < 0.75 ? "auto" : "none";
+
+        if (arcIdx !== undefined) {
+          const rad = PRELOADER_RING_DEG[arcIdx] * DEG_TO_RAD + preDriftRad;
+          const preX = arc.preCenterX + arc.preRx * Math.cos(rad);
+          const preY = arc.preCenterY + arc.preRy * Math.sin(rad);
+          const pose = arc.poses[arcIdx];
+
+          const curArcX = lerp(preX, pose.x, hEase);
+          const curArcY = lerp(preY, pose.y, hEase);
+          const curArcScale = lerp(preScale, arcScale, hEase);
+          const curArcRot = lerp(0, pose.rot, hEase);
+
+          // Preloader staggered frame entrance
+          let preEnterScale = 1;
+          let preEnterAlpha = 1;
+          if (phase === "loading") {
+            const staggerPos = PRELOADER_STAGGER_ORDER[arcIdx] ?? arcIdx;
+            const tIn = seg(
+              loadElapsed,
+              0.06 + staggerPos * 0.065,
+              0.4 + staggerPos * 0.065
+            );
+            const eIn = easeOutQuart(tIn);
+            preEnterScale = lerp(0.72, 1, eIn);
+            preEnterAlpha = smoothstep(tIn);
+          }
+
+          xCenter = lerp(curArcX, filmX, morphT);
+          yCenter = lerp(curArcY, filmY, morphT);
+          cardScale = lerp(curArcScale * preEnterScale, filmBaseScale, morphT);
+          cardRot = lerp(curArcRot, 0, morphT);
+
+          // Subtle resting shadow on Hero U-arc cards matching design.md
+          if (phase === "done" && morphT < 0.85) {
+            shadow = "0 18px 40px rgba(0, 0, 0, 0.10)";
+          }
+
+          // Hover lift & partial un-tilt during Hero Sweeping U-Arc
+          if (hp > 0.005 && morphT < 0.55) {
+            const haloWeight = 1 - morphT / 0.55;
+            yCenter -= 18 * hp * haloWeight;
+            cardRot *= lerp(1, 0.5, hp * haloWeight);
+            cardScale *= lerp(1, 1.06, hp * haloWeight);
+            if (hp > 0.15) zIndex = 35;
+            shadow =
+              haloWeight > 0.25
+                ? "0 24px 48px rgba(0, 0, 0, 0.16)"
+                : shadow;
+          }
+
+          const heroGray = lerp(100, 0, hp);
+          const filmGray = lerp(filmBaseGray, 0, hp);
+          gray = lerp(heroGray, filmGray, morphT);
+          const targetFilmOpacity = lerp(
+            filmBaseOpacity,
+            Math.max(filmBaseOpacity, 0.96),
+            hp
+          );
+          opacity = lerp(preEnterAlpha, targetFilmOpacity, morphT);
+
+          if (!preloaderDone) {
+            pointerEvents = "none";
+          } else if (inHeroHalo) {
+            pointerEvents = "auto";
+          }
+          if (phase !== "done") {
+            zIndex = 22 + arcIdx;
+          } else if (morphT < 0.25 && hp > 0.15) {
+            zIndex = 35;
+          } else if (morphT < 0.55) {
+            zIndex = 18 + (arcIdx === 2 || arcIdx === 3 ? 2 : arcIdx === 1 || arcIdx === 4 ? 1 : 0);
+          }
+        } else {
+          // Trailing filmstrip slots (4, 5, 6, 7) stay hidden until morph passes 0.45
+          const trailIn = smoothstep(seg(morphT, 0.45, 1.0));
+          opacity =
+            lerp(filmBaseOpacity, Math.max(filmBaseOpacity, 0.96), hp) * trailIn;
+          if (!preloaderDone || trailIn < 0.5) {
+            pointerEvents = "none";
+          }
+        }
 
         if (rawP > PORTAL_START) {
           if (slot === LAST_INDEX) {
-            yCenter = lerp(stripCenterY, Hh / 2, pPortal);
+            yCenter = lerp(galleryCenterY, Hh / 2, pPortal);
             cardScale *= lerp(1, 1.18, pPortal);
             opacity *= 1 - centerCardFadeOut;
           } else {
@@ -591,73 +1018,58 @@ export default function EditorialStage({
             cardScale *= lerp(1, 0.9, pPortal);
             opacity *= 1 - flanksFadeOut;
           }
+          pointerEvents = "none";
         }
 
         const xFinal = xCenter - cardW / 2;
         const yFinal = yCenter - cardH / 2;
 
-        // Smooth right-to-left bending entrance on initial load
-        const waveOrder = clamp(slot + 1, 0, 5);
-        const cardDelay = 0.14 + waveOrder * 0.065;
-        const cardDur = 1.05;
-        const tIntro = introFinished
-          ? 1
-          : clamp((introElapsed - cardDelay) / cardDur, 0, 1);
-        const k = 1 - easeOutQuart(tIntro);
-
-        let transform = `translate3d(${xFinal.toFixed(1)}px, ${yFinal.toFixed(
-          1
-        )}px, 0) scale(${cardScale.toFixed(4)})`;
-
-        if (k > 0.0005) {
-          const introX = W * (isMobile ? 0.36 : 0.24) * k;
-          const introY =
-            (isMobile ? 16 : 26) * Math.sin(k * Math.PI * 0.7) + 14 * k;
-          const introSkewX = -4.5 * Math.pow(k, 0.8);
-          const introRot = 1.5 * k;
-          const introScale = lerp(0.95, 1, 1 - k);
-          const introAlpha = smoothstep(clamp(tIntro / 0.45, 0, 1));
-          opacity *= introAlpha;
-          transform = `translate3d(${(xFinal + introX).toFixed(1)}px, ${(
-            yFinal + introY
-          ).toFixed(1)}px, 0) scale(${(cardScale * introScale).toFixed(
-            4
-          )}) skewX(${introSkewX.toFixed(2)}deg) rotate(${introRot.toFixed(
-            2
-          )}deg)`;
-        }
-
         el.style.width = `${cardW.toFixed(1)}px`;
         el.style.height = `${cardH.toFixed(1)}px`;
-        el.style.transform = transform;
+        el.style.transform = `translate3d(${xFinal.toFixed(1)}px, ${yFinal.toFixed(
+          1
+        )}px, 0) rotate(${cardRot.toFixed(2)}deg) scale(${cardScale.toFixed(4)})`;
         el.style.opacity = opacity.toFixed(3);
         el.style.filter =
           gray > 0.5 ? `grayscale(${gray.toFixed(1)}%)` : "none";
-        el.style.boxShadow =
-          d < 0.35 && rawP <= PORTAL_START && k < 0.25
-            ? "0 24px 60px rgba(0, 0, 0, 0.11)"
-            : "none";
-        el.style.zIndex = String(d < 0.35 ? 25 : 20 - Math.round(d));
-        el.style.pointerEvents = rawP < 0.75 ? "auto" : "none";
+        el.style.boxShadow = shadow;
+        el.style.zIndex = String(zIndex);
+        el.style.pointerEvents = pointerEvents;
       }
 
-      // Gallery chrome fades in as strip reaches center (0.09 -> 0.15) and fades out before portal (0.72 -> 0.77)
-      const chromeIn = smoothstep(seg(rawP, 0.09, 0.15));
-      const chromeOut = smoothstep(seg(rawP, 0.72, 0.77));
-      const chromeAlpha = chromeIn * (1 - chromeOut);
+      // Gallery chrome fades in as filmstrip locks (0.12 -> 0.18) and fades out before portal (0.74 -> 0.79)
+      const chromeIn = smoothstep(seg(rawP, 0.12, SWEEP_START));
+      const chromeOut = smoothstep(seg(rawP, SWEEP_END, 0.79));
+      const chromeAlpha = preloaderDone ? chromeIn * (1 - chromeOut) : 0;
 
       if (galleryTopRef.current) {
         galleryTopRef.current.style.opacity = chromeAlpha.toFixed(3);
-        galleryTopRef.current.style.transform = `translate3d(0, ${((1 - chromeIn) * 8 - chromeOut * 8).toFixed(1)}px, 0)`;
+        galleryTopRef.current.style.transform = `translate3d(0, ${(
+          (1 - chromeIn) * 8 -
+          chromeOut * 8
+        ).toFixed(1)}px, 0)`;
         galleryTopRef.current.style.pointerEvents =
           chromeAlpha > 0.5 ? "auto" : "none";
+      }
+
+      if (gallerySlashRef.current) {
+        const slashTop = galleryCenterY - cardH / 2 - (isMobile ? 34 : 42);
+        gallerySlashRef.current.style.top = `${slashTop.toFixed(1)}px`;
+        gallerySlashRef.current.style.opacity = chromeAlpha.toFixed(3);
+        gallerySlashRef.current.style.transform = `translate3d(0, ${(
+          (1 - chromeIn) * 10 -
+          chromeOut * 8
+        ).toFixed(1)}px, 0)`;
       }
 
       if (captionWrapRef.current) {
         const capTop = galleryCenterY + cardH / 2 + (isMobile ? 22 : 28);
         captionWrapRef.current.style.top = `${capTop.toFixed(1)}px`;
         captionWrapRef.current.style.opacity = chromeAlpha.toFixed(3);
-        captionWrapRef.current.style.transform = `translate3d(0, ${((1 - chromeIn) * 14 + chromeOut * 10).toFixed(1)}px, 0)`;
+        captionWrapRef.current.style.transform = `translate3d(0, ${(
+          (1 - chromeIn) * 14 +
+          chromeOut * 10
+        ).toFixed(1)}px, 0)`;
       }
       if (captionActionRef.current) {
         captionActionRef.current.style.pointerEvents =
@@ -669,7 +1081,9 @@ export default function EditorialStage({
       }
 
       if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${(trackFloat / LAST_INDEX).toFixed(4)})`;
+        progressBarRef.current.style.transform = `scaleX(${(
+          trackFloat / LAST_INDEX
+        ).toFixed(4)})`;
       }
 
       // Obsidian portal geometry & interior choreography
@@ -677,9 +1091,9 @@ export default function EditorialStage({
       const boxH = lerp(cardH, Hh, pPortal);
       const boxX = lerp(W / 2 - cardW / 2, 0, pPortal);
       const boxY = lerp(galleryCenterY - cardH / 2, 0, pPortal);
-      const boxRadius = lerp(2, 0, pPortal);
+      const boxRadius = lerp(6, 0, pPortal);
 
-      const isPortalInteractive = rawP >= 0.84 && portalFadeIn > 0.85;
+      const isPortalInteractive = rawP >= 0.86 && portalFadeIn > 0.85;
       if (isPortalInteractive !== portalInteractiveRef.current) {
         portalInteractiveRef.current = isPortalInteractive;
         setPortalInteractive(isPortalInteractive);
@@ -702,44 +1116,61 @@ export default function EditorialStage({
       if (portalBoxRef.current) {
         portalBoxRef.current.style.width = `${boxW.toFixed(1)}px`;
         portalBoxRef.current.style.height = `${boxH.toFixed(1)}px`;
-        portalBoxRef.current.style.transform = `translate3d(${boxX.toFixed(1)}px, ${boxY.toFixed(1)}px, 0)`;
+        portalBoxRef.current.style.transform = `translate3d(${boxX.toFixed(
+          1
+        )}px, ${boxY.toFixed(1)}px, 0)`;
         portalBoxRef.current.style.borderRadius = `${boxRadius.toFixed(2)}px`;
         portalBoxRef.current.style.opacity = portalFadeIn.toFixed(3);
         portalBoxRef.current.style.borderColor =
           pPortal > 0.96 ? "rgba(44, 44, 46, 0)" : "rgba(44, 44, 46, 1)";
       }
 
-      const crossP = smoothstep(seg(rawP, 0.83, 0.9));
+      const crossP = smoothstep(seg(rawP, 0.85, 0.92));
       if (portalCrossVRef.current) {
         portalCrossVRef.current.style.opacity = crossP.toFixed(3);
-        portalCrossVRef.current.style.transform = `translate3d(-50%, 0, 0) scaleY(${crossP.toFixed(4)})`;
+        portalCrossVRef.current.style.transform = `translate3d(-50%, 0, 0) scaleY(${crossP.toFixed(
+          4
+        )})`;
       }
       if (portalCrossHRef.current) {
         portalCrossHRef.current.style.opacity = crossP.toFixed(3);
-        portalCrossHRef.current.style.transform = `translate3d(0, -50%, 0) scaleX(${crossP.toFixed(4)})`;
+        portalCrossHRef.current.style.transform = `translate3d(0, -50%, 0) scaleX(${crossP.toFixed(
+          4
+        )})`;
       }
 
-      const stampP = smoothstep(seg(rawP, 0.84, 0.9));
+      const stampP = smoothstep(seg(rawP, 0.86, 0.92));
       if (portalStampRef.current) {
         portalStampRef.current.style.opacity = stampP.toFixed(3);
-        portalStampRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${lerp(0.94, 1, stampP).toFixed(4)})`;
+        portalStampRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${lerp(
+          0.94,
+          1,
+          stampP
+        ).toFixed(4)})`;
       }
 
-      const topTextP = smoothstep(seg(rawP, 0.85, 0.92));
+      const topTextP = smoothstep(seg(rawP, 0.87, 0.94));
       if (portalTopTextRef.current) {
         portalTopTextRef.current.style.opacity = topTextP.toFixed(3);
-        portalTopTextRef.current.style.transform = `translate3d(0, ${lerp(18, 0, topTextP).toFixed(1)}px, 0)`;
+        portalTopTextRef.current.style.transform = `translate3d(0, ${lerp(
+          18,
+          0,
+          topTextP
+        ).toFixed(1)}px, 0)`;
       }
 
-      const bottomTextP = smoothstep(seg(rawP, 0.87, 0.94));
+      const bottomTextP = smoothstep(seg(rawP, 0.89, 0.96));
       if (portalBottomTextRef.current) {
         portalBottomTextRef.current.style.opacity = bottomTextP.toFixed(3);
-        portalBottomTextRef.current.style.transform = `translate3d(0, ${lerp(18, 0, bottomTextP).toFixed(1)}px, 0)`;
+        portalBottomTextRef.current.style.transform = `translate3d(0, ${lerp(
+          18,
+          0,
+          bottomTextP
+        ).toFixed(1)}px, 0)`;
       }
 
       // Navbar dark surface sync on edge transitions
-      const navH = W < 768 ? 64 : 72;
-      const isPortalDark = rawP >= 0.82 && boxY <= navH && portalFadeIn > 0.75;
+      const isPortalDark = rawP >= 0.84 && boxY <= navH && portalFadeIn > 0.75;
       if (isPortalDark !== portalDarkActiveRef.current) {
         portalDarkActiveRef.current = isPortalDark;
         if (isPortalDark) {
@@ -756,6 +1187,10 @@ export default function EditorialStage({
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      preloadedImages.forEach((img) => {
+        img.onload = null;
+        img.onerror = null;
+      });
       storyEl.removeAttribute("data-theme");
       if (portalDarkActiveRef.current) {
         portalDarkActiveRef.current = false;
@@ -778,7 +1213,7 @@ export default function EditorialStage({
     (e: TouchEvent<HTMLDivElement>) => {
       const start = touchStartRef.current;
       touchStartRef.current = null;
-      if (!start) return;
+      if (!start || preloaderActiveRef.current) return;
       const t = e.changedTouches[0];
       if (!t) return;
       const p = rawPRef.current;
@@ -870,7 +1305,7 @@ export default function EditorialStage({
 
             <div className="mt-16 flex items-center justify-between border-b border-[#D2D2D7] pb-4">
               <span className="flex items-baseline gap-1.5 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
-                <span>Archive</span>
+                <span>Selected Works</span>
                 <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
                   ({totalCountLabel})
                 </sup>
@@ -898,7 +1333,9 @@ export default function EditorialStage({
                   }
                   className="group w-full cursor-pointer text-left"
                 >
-                  <FilmstripPlate project={project} />
+                  <div className="grayscale transition-[filter] duration-300 group-hover:grayscale-0">
+                    <FilmstripPlate project={project} />
+                  </div>
                   <div className="mt-3 flex items-baseline justify-between gap-4">
                     <span className="font-serif text-[22px] text-[#1D1D1F] transition-colors duration-200 group-hover:text-[#0071E3]">
                       {project.title}
@@ -957,173 +1394,148 @@ export default function EditorialStage({
     <section
       id="story"
       ref={storyRef}
-      className="relative h-[490vh] w-full bg-[#FFFFFF] max-lg:h-[420vh]"
+      className="relative h-[520vh] w-full bg-[#FFFFFF] max-lg:h-[450vh]"
     >
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#FFFFFF]"
+        className={`sticky top-0 h-[100svh] w-full overflow-hidden bg-[#FFFFFF] ${
+          preloaderActive ? "z-[60]" : "z-0"
+        }`}
       >
-        {/* Morphing Hero Overlay (glides out smoothly on pixel 1) */}
+        {/* Full-Viewport Preloader Backdrop (dissolves cleanly into #FFFFFF Hero) */}
+        <div
+          ref={preloaderBgRef}
+          data-surface="dark"
+          aria-hidden={!preloaderActive}
+          className="absolute inset-0 z-[5] bg-[#000000] will-change-[opacity]"
+          style={
+            initialPreloader
+              ? { opacity: 1, visibility: "visible", pointerEvents: "auto" }
+              : { opacity: 0, visibility: "hidden", pointerEvents: "none" }
+          }
+        />
+
+        {/* Preloader Centered Lockup (SERIF & RULE + hairline + year, no Selected Works) */}
+        <div
+          ref={preloaderCenterRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[15] flex flex-col items-center justify-center px-6 text-center will-change-[opacity,transform]"
+          style={
+            initialPreloader
+              ? { opacity: 1, visibility: "visible" }
+              : { opacity: 0, visibility: "hidden" }
+          }
+        >
+          <span className="font-serif text-[clamp(1.1rem,1.6vw,1.35rem)] font-normal uppercase leading-none tracking-[0.18em] text-[#FFFFFF]">
+            SERIF <span className="italic text-[#86868B]">&amp;</span> RULE
+          </span>
+
+          <div className="mt-6 h-px w-[clamp(140px,18vw,220px)] bg-[#2C2C2E]">
+            <span
+              ref={preloaderBarRef}
+              className="block h-full w-full origin-left bg-[#FFFFFF] will-change-transform"
+              style={{ transform: "scaleX(0)" }}
+            />
+          </div>
+
+          <span className="mt-5 font-mono text-[11px] leading-none tracking-[0.14em] text-[#86868B]">
+            (2026)
+          </span>
+        </div>
+
+        {/* Upper-Center Hero Overlay (framed by the sweeping U-arc of 6 tilted frames) */}
         <div
           ref={heroOverlayRef}
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full will-change-transform"
+          className="pointer-events-none absolute inset-0 z-[20] h-full w-full will-change-transform"
+          style={{ visibility: "visible" }}
         >
           <div
             ref={heroBlockRef}
-            className="absolute inset-x-0 top-[clamp(80px,10svh,114px)] flex flex-col items-center px-4 text-center sm:px-5"
+            className="absolute inset-x-0 top-[calc(50%+32px)] mx-auto flex w-fit max-w-[92vw] flex-col items-center px-3 text-center sm:top-[clamp(108px,15.5svh,168px)] sm:px-5 will-change-[opacity,transform]"
+            style={{
+              opacity: initialPreloader ? 0 : 1,
+              transform: "translate3d(0, 0, 0)",
+            }}
           >
-            <div className="overflow-hidden">
-              <span className="hero-mask-enter inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9.5px] max-sm:tracking-[0.11em]">
-                <span className="sm:hidden">
-                  MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
-                </span>
-                <span className="hidden sm:inline">
-                  MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
-                  STOREFRONTS
-                </span>
+            <span className="inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9px] max-sm:tracking-[0.1em]">
+              <span className="sm:hidden">
+                MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
               </span>
-            </div>
+              <span className="hidden sm:inline">
+                MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
+                STOREFRONTS
+              </span>
+            </span>
 
-            <div className="mt-3 overflow-visible pb-1">
-              <h1
-                className="hero-mask-enter font-sans text-[clamp(2.3rem,9.4vw,3.1rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.5rem,4.7vw,4.35rem)]"
-                style={{ animationDelay: "0.08s" }}
-              >
-                <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
-                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                    We build
-                  </span>
-                  <KineticWord word={activeHero.noun} delay={0} />
+            <h1 className="mt-2.5 sm:mt-3 font-sans text-[clamp(1.85rem,8vw,2.55rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.35rem,4.3vw,3.95rem)]">
+              <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                  We build
                 </span>
+                <KineticWord word={activeHero.noun} delay={0} />
+              </span>
 
-                <span className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
-                  <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
-                    that
-                  </span>
-                  <PersistentHeroBadge
-                    stateKey={activeHero.key}
-                    badgeBg={activeHero.badgeBg}
-                    Icon={HeroBadgeIcon}
-                  />
-                  <KineticWord word={activeHero.outcome} delay={0.07} />
+              <span className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+                <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
+                  that
                 </span>
-              </h1>
-            </div>
+                <PersistentHeroBadge
+                  stateKey={activeHero.key}
+                  badgeBg={activeHero.badgeBg}
+                  Icon={HeroBadgeIcon}
+                />
+                <KineticWord word={activeHero.outcome} delay={0.07} />
+              </span>
+            </h1>
 
-            <div className="mt-3 overflow-hidden sm:mt-3.5">
-              <p
-                className="hero-mask-enter max-w-[34ch] font-sans text-[13.5px] leading-[1.5] text-[#6E6E73] sm:max-w-[46ch] sm:text-[14.5px]"
-                style={{ animationDelay: "0.16s" }}
-              >
-                Editorial Shopify storefronts, B2B web apps, and brand systems
-                crafted in Mumbai.
-              </p>
-            </div>
+            <p className="mt-2.5 sm:mt-3.5 max-w-[32ch] font-sans text-[12.5px] leading-[1.45] text-[#6E6E73] sm:max-w-[42ch] sm:text-[14.5px] sm:leading-[1.5]">
+              Editorial Shopify storefronts, B2B web apps, and brand systems
+              crafted in Mumbai.
+            </p>
 
             <div
               ref={heroCtaRef}
-              className="mt-5 overflow-hidden py-1.5 max-md:mt-4"
-              style={{ pointerEvents: "auto" }}
+              className="mt-3.5 sm:mt-5 py-1"
+              style={{ pointerEvents: initialPreloader ? "none" : "auto" }}
             >
-              <div
-                className="hero-mask-enter flex flex-wrap items-center justify-center gap-3"
-                style={{ animationDelay: "0.24s" }}
-              >
+              <div className="flex flex-nowrap sm:flex-wrap items-center justify-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   data-cursor="link"
                   onClick={onOpenInquiry}
-                  className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
+                  className="inline-flex h-[44px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-5 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] max-md:h-[40px] max-md:px-4 max-md:text-[13px] max-sm:h-[38px] max-sm:px-3.5 max-sm:text-[12px]"
                 >
                   <span>Book a call</span>
-                  <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
+                  <ArrowRight className="h-[14px] w-[14px]" strokeWidth={2} />
                 </button>
                 <button
                   type="button"
                   data-cursor="link"
                   onClick={onExploreWork}
-                  className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] max-md:h-[42px] max-md:px-5 max-md:text-[13.5px]"
+                  className="inline-flex h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-5 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] max-md:h-[40px] max-md:px-4 max-md:text-[13px] max-sm:h-[38px] max-sm:px-3.5 max-sm:text-[12px]"
                 >
                   Explore selected work
                 </button>
               </div>
             </div>
-          </div>
 
-          {/* Mobile Active Case Readout right below the 16:9 strip */}
-          <div
-            ref={mobileHeroMetaRef}
-            className="absolute inset-x-0 sm:hidden"
-            style={{ display: "block" }}
-          >
-            <div className="mx-auto w-[86vw] overflow-hidden">
-              <div
-                className="hero-mask-enter border-t border-[#D2D2D7] pt-3.5 text-left"
-                style={{ animationDelay: "0.32s" }}
-              >
-                <div className="flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                  <span>01 / {totalCountLabel}</span>
-                  <span>{PROJECTS[0].platform.toUpperCase()}</span>
-                </div>
-                <div className="mt-1.5 flex items-baseline justify-between gap-3">
-                  <span className="font-serif text-[26px] font-normal leading-[1.06] text-[#1D1D1F]">
-                    {PROJECTS[0].title}
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] text-[#86868B]">
-                    {PROJECTS[0].year}
-                  </span>
-                </div>
-                <p className="mt-1 text-[13px] text-[#6E6E73]">
-                  {PROJECTS[0].role}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Architectural Strip */}
-          <div className="absolute inset-x-6 bottom-5 overflow-hidden sm:inset-x-10 sm:bottom-6 lg:inset-x-14">
-            <div
-              className="hero-mask-enter"
-              style={{ animationDelay: "0.34s" }}
-            >
-              {/* Mobile capability bar + scroll cue */}
-              <div className="sm:hidden">
-                <div className="flex items-center justify-between border-y border-[#D2D2D7] py-2.5 font-mono text-[9px] uppercase tracking-[0.11em] text-[#6E6E73]">
-                  <span>01 SHOPIFY</span>
-                  <span>02 NEXT.JS</span>
-                  <span>03 IDENTITY</span>
-                </div>
-                <div className="mt-3 flex items-center justify-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                  <span>SCROLL TO EXPLORE</span>
-                  <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
-                </div>
-              </div>
-
-              {/* Desktop bottom bar */}
-              <div className="hidden items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B] sm:flex">
-                <span>
-                  01 / {totalCountLabel} &middot; {PROJECTS[0].title}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span>SCROLL TO EXPLORE</span>
-                  <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
-                </span>
-                <span>MUMBAI, IN</span>
-              </div>
-            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B] sm:mt-6">
+              <span>SCROLL TO EXPLORE</span>
+              <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
+            </span>
           </div>
         </div>
 
-        {/* Top Gallery Bar (fades in as filmstrip lifts to center) */}
+        {/* Top Gallery Bar (fades in as filmstrip locks at SWEEP_START) */}
         <div
           ref={galleryTopRef}
-          className="absolute inset-x-0 top-[92px] z-20 flex items-center justify-between px-6 max-md:top-[78px] sm:px-10 lg:px-14"
+          className="absolute inset-x-0 top-[92px] z-[20] flex items-center justify-between px-6 max-md:top-[78px] sm:px-10 lg:px-14"
           style={{ opacity: 0, pointerEvents: "none" }}
         >
           <div className="flex items-baseline gap-1.5">
             <span className="font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
-              Archive
+              Selected Works
             </span>
             <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
               ({activeCountLabel}/{totalCountLabel})
@@ -1166,7 +1578,19 @@ export default function EditorialStage({
           </div>
         </div>
 
-        {/* Circular-Flanked 16:9 Horizontal Filmstrip */}
+        {/* Centered "/" Hairline Indicator Above Active Filmstrip Frame (Image 2) */}
+        <div
+          ref={gallerySlashRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 z-[20] flex justify-center will-change-[opacity,transform]"
+          style={{ opacity: 0 }}
+        >
+          <span className="font-serif text-[20px] font-normal leading-none text-[#1D1D1F]">
+            /
+          </span>
+        </div>
+
+        {/* Shared 6 Orbit Frames + Circular-Flanked 16:9 Horizontal Filmstrip */}
         {VISUAL_SLOTS.map((slot, s) => {
           const projectIdx = wrapIndex(slot);
           const project = PROJECTS[projectIdx];
@@ -1179,7 +1603,7 @@ export default function EditorialStage({
               type="button"
               data-cursor="open"
               aria-label={
-                slot === activeIndex
+                slot === activeIndex || HERO_ARC_INDEX_BY_SLOT.has(slot)
                   ? `Open case study for ${project.title}`
                   : `Center ${project.title}`
               }
@@ -1189,8 +1613,23 @@ export default function EditorialStage({
               onPointerLeave={() => {
                 if (hoverSlotRef.current === s) hoverSlotRef.current = -1;
               }}
+              onPointerDown={() => {
+                hoverSlotRef.current = s;
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType !== "mouse" && hoverSlotRef.current === s) {
+                  hoverSlotRef.current = -1;
+                }
+              }}
+              onPointerCancel={() => {
+                if (hoverSlotRef.current === s) hoverSlotRef.current = -1;
+              }}
               onClick={(e) => {
-                if (Math.abs(slot - activeFloatRef.current) < 0.35) {
+                if (preloaderActiveRef.current) return;
+                if (
+                  rawPRef.current < 0.08 ||
+                  Math.abs(slot - activeFloatRef.current) < 0.35
+                ) {
                   onSelectProject(
                     project,
                     e.currentTarget.getBoundingClientRect()
@@ -1200,7 +1639,11 @@ export default function EditorialStage({
                 }
               }}
               className="group absolute left-0 top-0 cursor-pointer will-change-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3]"
-              style={{ transformOrigin: "50% 50%", opacity: 0 }}
+              style={{
+                transformOrigin: "50% 50%",
+                opacity: 0,
+                borderRadius: "6px",
+              }}
             >
               <FilmstripPlate project={project} />
             </button>
@@ -1210,7 +1653,7 @@ export default function EditorialStage({
         {/* Centered Editorial Caption Directly Below Active 16:9 Card */}
         <div
           ref={captionWrapRef}
-          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-6 text-center"
+          className="pointer-events-none absolute inset-x-0 z-[20] flex flex-col items-center px-6 text-center"
           style={{ opacity: 0 }}
         >
           <p className="text-[13px] font-medium text-[#1D1D1F]">
@@ -1274,7 +1717,7 @@ export default function EditorialStage({
         {/* Bottom Corner Marks */}
         <div
           ref={galleryBottomRef}
-          className="pointer-events-none absolute inset-x-0 bottom-6 z-20 flex items-center justify-between px-6 sm:bottom-7 sm:px-10 lg:px-14"
+          className="pointer-events-none absolute inset-x-0 bottom-6 z-[20] flex items-center justify-between px-6 sm:bottom-7 sm:px-10 lg:px-14"
           style={{ opacity: 0 }}
         >
           <span className="font-mono text-[11px] text-[#6E6E73]">
@@ -1298,7 +1741,7 @@ export default function EditorialStage({
         {/* Expanding Obsidian Portal (blooms from active 16:9 frame) */}
         <div
           ref={portalWrapRef}
-          className="pointer-events-none absolute inset-0 z-30"
+          className="pointer-events-none absolute inset-0 z-[30]"
           style={{ opacity: 0, visibility: "hidden", pointerEvents: "none" }}
         >
           <div

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { PROJECTS, type Project } from "@/data/projects";
 import Navbar, { type NavSection } from "@/components/Navbar";
-import EditorialStage from "@/components/EditorialStage";
+import EditorialStage, {
+  SWEEP_START,
+  shouldRunInitialPreloader,
+} from "@/components/EditorialStage";
 import ManifestoTrack from "@/components/ManifestoTrack";
 import Footer from "@/components/Footer";
 import ProjectDetailSheet from "@/components/ProjectDetailSheet";
@@ -14,6 +17,13 @@ import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
 function HomeContent() {
   const { stop, start, scrollTo } = useSmoothScroll();
   const [prefersReduced, setPrefersReduced] = useState(false);
+  const [preloaderState, setPreloaderState] = useState<{
+    active: boolean;
+    navReady: boolean;
+  }>(() => {
+    const run = shouldRunInitialPreloader();
+    return { active: run, navReady: !run };
+  });
   const [detailState, setDetailState] = useState<{
     project: Project | null;
     originRect: DOMRect | null;
@@ -22,22 +32,32 @@ function HomeContent() {
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setPrefersReduced(mq.matches);
+    const update = () => {
+      setPrefersReduced(mq.matches);
+      if (mq.matches) {
+        setPreloaderState({ active: false, navReady: true });
+      }
+    };
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
 
   useEffect(() => {
-    if (detailState.project || inquiryOpen) {
+    const locked =
+      preloaderState.active || Boolean(detailState.project) || inquiryOpen;
+    if (locked) {
       stop();
-    } else {
-      start();
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        start();
+      };
     }
-    return () => {
-      start();
-    };
-  }, [detailState.project, inquiryOpen, stop, start]);
+    start();
+    return undefined;
+  }, [preloaderState.active, detailState.project, inquiryOpen, stop, start]);
 
   const handleNavigate = useCallback(
     (section: NavSection) => {
@@ -53,7 +73,7 @@ function HomeContent() {
           return;
         }
         const span = Math.max(1, story.offsetHeight - window.innerHeight);
-        scrollTo(story.offsetTop + span * 0.15);
+        scrollTo(story.offsetTop + span * SWEEP_START);
         return;
       }
 
@@ -115,6 +135,7 @@ function HomeContent() {
       <Navbar
         onNavigate={handleNavigate}
         onOpenInquiry={() => setInquiryOpen(true)}
+        hiddenForPreloader={!preloaderState.navReady}
       />
 
       <main>
@@ -122,6 +143,7 @@ function HomeContent() {
           onSelectProject={handleSelectProject}
           onOpenInquiry={() => setInquiryOpen(true)}
           onExploreWork={() => handleNavigate("work")}
+          onPreloaderStateChange={setPreloaderState}
           prefersReduced={prefersReduced}
         />
         <ManifestoTrack prefersReduced={prefersReduced} />
