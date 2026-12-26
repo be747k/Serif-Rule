@@ -18,6 +18,30 @@ import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
 import SectionReveal from "@/components/SectionReveal";
 
 const EASE_OUT_APPLE = [0.22, 1, 0.36, 1] as const;
+const PREVIEW_W = 300;
+const PREVIEW_H = 169;
+const PREVIEW_OFFSET_X = 28;
+const PREVIEW_OFFSET_Y = -92;
+
+function clampVal(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function dampVal(cur: number, target: number, lambda: number, dt: number): number {
+  return cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+}
+
+function getPreviewTarget(clientX: number, clientY: number) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let tx = clientX + PREVIEW_OFFSET_X;
+  if (tx + PREVIEW_W > vw - 20) {
+    tx = clientX - PREVIEW_W - PREVIEW_OFFSET_X;
+  }
+  tx = clampVal(tx, 20, vw - PREVIEW_W - 20);
+  const ty = clampVal(clientY + PREVIEW_OFFSET_Y, 84, vh - PREVIEW_H - 20);
+  return { tx, ty };
+}
 
 type WorkViewMode = "list" | "grid" | "showcase";
 
@@ -292,10 +316,19 @@ function ProjectPlate({
 function WorkPageContent() {
   const { stop, start, scrollTo } = useSmoothScroll();
   const [prefersReduced, setPrefersReduced] = useState(false);
-  const [viewMode, setViewMode] = useState<WorkViewMode>("list");
+  const [viewMode, setViewMode] = useState<WorkViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<WorkFilter>("All");
   const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
   const [inquiryOpen, setInquiryOpen] = useState(false);
+
+  const previewWrapRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const previewPosRef = useRef<{
+    x: number;
+    y: number;
+    rot: number;
+    initialized: boolean;
+  }>({ x: 0, y: 0, rot: 0, initialized: false });
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -319,8 +352,70 @@ function WorkPageContent() {
   useEffect(() => {
     if (viewMode !== "list") {
       setHoveredProjectId(null);
+      previewPosRef.current.initialized = false;
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== "list" || prefersReduced) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, {
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+    };
+  }, [viewMode, prefersReduced]);
+
+  useEffect(() => {
+    if (viewMode !== "list" || prefersReduced || !hoveredProjectId) {
+      previewPosRef.current.initialized = false;
+      return;
+    }
+
+    let rafId = 0;
+    let lastTime = 0;
+
+    const tick = (now: number) => {
+      const el = previewWrapRef.current;
+      if (el) {
+        const dt =
+          lastTime === 0 ? 1 / 60 : Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        const { tx, ty } = getPreviewTarget(
+          pointerRef.current.x,
+          pointerRef.current.y
+        );
+        const state = previewPosRef.current;
+
+        if (!state.initialized) {
+          state.x = tx;
+          state.y = ty;
+          state.rot = 0;
+          state.initialized = true;
+        } else {
+          state.x = dampVal(state.x, tx, 11, dt);
+          state.y = dampVal(state.y, ty, 11, dt);
+          const targetRot = clampVal((tx - state.x) * 0.035, -5.5, 5.5);
+          state.rot = dampVal(state.rot, targetRot, 12, dt);
+        }
+
+        el.style.transform = `translate3d(${state.x.toFixed(1)}px, ${state.y.toFixed(1)}px, 0) rotate(${state.rot.toFixed(2)}deg)`;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [viewMode, prefersReduced, hoveredProjectId]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<WorkFilter, number> = {
@@ -482,7 +577,28 @@ function WorkPageContent() {
                       delay={Math.min(idx * 40, 160)}
                     >
                     <div
-                      onPointerEnter={() => setHoveredProjectId(project.id)}
+                      onPointerEnter={(e) => {
+                        pointerRef.current = { x: e.clientX, y: e.clientY };
+                        if (!hoveredProjectId) {
+                          const { tx, ty } = getPreviewTarget(
+                            e.clientX,
+                            e.clientY
+                          );
+                          previewPosRef.current = {
+                            x: tx,
+                            y: ty,
+                            rot: 0,
+                            initialized: true,
+                          };
+                          if (previewWrapRef.current) {
+                            previewWrapRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(0deg)`;
+                          }
+                        }
+                        setHoveredProjectId(project.id);
+                      }}
+                      onPointerMove={(e) => {
+                        pointerRef.current = { x: e.clientX, y: e.clientY };
+                      }}
                       onPointerLeave={() => {
                         setHoveredProjectId((prev) =>
                           prev === project.id ? null : prev
@@ -518,29 +634,32 @@ function WorkPageContent() {
                   )}
                 </div>
 
-                {/* Desktop Floating Hover Preview Plate */}
-                <div className="pointer-events-none fixed bottom-10 right-14 z-30 hidden w-[280px] lg:block">
+                {/* Desktop Cursor-Following Hover Preview Plate */}
+                <div
+                  ref={previewWrapRef}
+                  className="pointer-events-none fixed left-0 top-0 z-30 hidden w-[300px] will-change-transform lg:block"
+                >
                   <AnimatePresence>
                     {hoveredProject && !prefersReduced && (
-                        <motion.div
-                          key={hoveredProject.project.id}
-                          initial={{ opacity: 0, y: 12, scale: 0.97 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                          transition={{
-                            duration: 0.28,
-                            ease: EASE_OUT_APPLE,
-                          }}
-                          className="rounded-[8px] shadow-[0_24px_48px_rgba(0,0,0,0.16)]"
-                        >
-                          <ProjectPlate
-                            project={hoveredProject.project}
-                            idx={hoveredProject.idx}
-                            size="compact"
-                            prefersReduced={prefersReduced}
-                          />
-                        </motion.div>
-                      )}
+                      <motion.div
+                        key={hoveredProject.project.id}
+                        initial={{ opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.96 }}
+                        transition={{
+                          duration: 0.24,
+                          ease: EASE_OUT_APPLE,
+                        }}
+                        className="rounded-[8px] shadow-[0_24px_48px_rgba(0,0,0,0.16)]"
+                      >
+                        <ProjectPlate
+                          project={hoveredProject.project}
+                          idx={hoveredProject.idx}
+                          size="compact"
+                          prefersReduced={prefersReduced}
+                        />
+                      </motion.div>
+                    )}
                   </AnimatePresence>
                 </div>
               </motion.div>

@@ -15,10 +15,17 @@ import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
 import { TransitionLink } from "@/components/PageTransition";
 import SectionReveal from "@/components/SectionReveal";
 
+interface CaseStudyHeroMedia {
+  src: string;
+  kind: "image" | "video";
+  poster?: string;
+}
+
 interface CaseStudyClientProps {
   project: Project;
   otherProjects: Project[];
   availableAssets: Record<string, boolean>;
+  heroMedia?: CaseStudyHeroMedia | null;
 }
 
 const FOCUS_LIGHT =
@@ -146,22 +153,37 @@ function SmartAssetFrame({
     );
   }
 
+  const isVideo = /\.(webm|mp4)$/i.test(image.src);
+
   return (
     <div
-      className={`${aspectClass} w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF]`}
+      className={`${aspectClass} w-full overflow-hidden rounded-[8px] border border-[#D2D2D7] bg-[#FFFFFF]`}
     >
-      <img
-        src={image.src}
-        alt={image.alt}
-        draggable={false}
-        onError={() => setFailed(true)}
-        ref={(el) => {
-          if (el && el.complete && el.naturalWidth === 0) {
-            setFailed(true);
-          }
-        }}
-        className="h-full w-full object-cover object-top"
-      />
+      {isVideo ? (
+        <video
+          src={image.src}
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-label={image.alt}
+          onError={() => setFailed(true)}
+          className="block h-full w-full object-cover object-top"
+        />
+      ) : (
+        <img
+          src={image.src}
+          alt={image.alt}
+          draggable={false}
+          onError={() => setFailed(true)}
+          ref={(el) => {
+            if (el && el.complete && el.naturalWidth === 0) {
+              setFailed(true);
+            }
+          }}
+          className="block h-full w-full object-cover object-top"
+        />
+      )}
     </div>
   );
 }
@@ -200,28 +222,26 @@ function CaseStudyMediaBlock({
 
   return (
     <figure className="mt-8">
-      <div className="rounded-[8px] border border-[#D2D2D7] bg-[#F5F5F7] p-3 sm:p-4">
-        {media.type === "mobile-pair" ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {images.slice(0, 2).map((img) => (
-              <SmartAssetFrame
-                key={img.src}
-                image={img}
-                available={Boolean(availableAssets[img.src])}
-                aspectClass="aspect-[9/16]"
-                ratioLabel="9:16"
-              />
-            ))}
-          </div>
-        ) : (
-          <SmartAssetFrame
-            image={images[0]}
-            available={Boolean(availableAssets[images[0].src])}
-            aspectClass="aspect-[16/9]"
-            ratioLabel="16:9"
-          />
-        )}
-      </div>
+      {media.type === "mobile-pair" ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {images.slice(0, 2).map((img) => (
+            <SmartAssetFrame
+              key={img.src}
+              image={img}
+              available={Boolean(availableAssets[img.src])}
+              aspectClass="aspect-[9/16]"
+              ratioLabel="9:16"
+            />
+          ))}
+        </div>
+      ) : (
+        <SmartAssetFrame
+          image={images[0]}
+          available={Boolean(availableAssets[images[0].src])}
+          aspectClass="aspect-[16/9]"
+          ratioLabel="16:9"
+        />
+      )}
       {media.caption && (
         <figcaption className="mt-2.5 font-sans text-[12.5px] leading-[1.5] text-[#6E6E73]">
           {media.caption}
@@ -235,6 +255,7 @@ function CaseStudyContent({
   project,
   otherProjects,
   availableAssets,
+  heroMedia,
 }: CaseStudyClientProps) {
   const { stop, start, scrollTo } = useSmoothScroll();
   const [inquiryOpen, setInquiryOpen] = useState(false);
@@ -476,23 +497,42 @@ function CaseStudyContent({
           </SectionReveal>
         </section>
 
-        {/* 2. Full-Width 16:9 Showcase */}
+        {/* 2. Full-Width 16:9 Showcase (zero frame padding; supports animated .webp / .webm / .mp4) */}
         <section className="mx-auto max-w-[1200px] px-6 pb-16 max-md:pb-12 sm:px-10">
           <SectionReveal>
-          <div className="rounded-[10px] border border-[#D2D2D7] bg-[#F5F5F7] p-3 sm:p-5">
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF]">
-              {hasHeroImage && heroCandidate ? (
+            <div className="aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#D2D2D7] bg-[#F5F5F7]">
+              {heroMedia ? (
+                heroMedia.kind === "video" ? (
+                  <video
+                    src={heroMedia.src}
+                    poster={heroMedia.poster}
+                    preload="auto"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    aria-label={`${project.title} showcase`}
+                    className="block h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <img
+                    src={heroMedia.src}
+                    alt={`${project.title} showcase`}
+                    draggable={false}
+                    className="block h-full w-full object-cover object-top"
+                  />
+                )
+              ) : hasHeroImage && heroCandidate ? (
                 <img
                   src={heroCandidate}
                   alt={`${project.title} showcase`}
                   draggable={false}
-                  className="h-full w-full object-cover object-top"
+                  className="block h-full w-full object-cover object-top"
                 />
               ) : (
                 <EditorialCoverPlate project={project} />
               )}
             </div>
-          </div>
           </SectionReveal>
         </section>
 
@@ -703,17 +743,19 @@ function CaseStudyContent({
                   </div>
 
                   <div
-                    className={`p-4 sm:p-5 md:col-span-6 md:flex md:items-center ${
-                      reverseOnDesktop ? "md:order-1" : "md:order-2"
+                    className={`border-t border-[#D2D2D7] md:col-span-6 md:border-t-0 ${
+                      reverseOnDesktop
+                        ? "md:order-1 md:border-r"
+                        : "md:order-2 md:border-l"
                     }`}
                   >
-                    <div className="aspect-[16/9] w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF]">
+                    <div className="aspect-[16/9] h-full w-full overflow-hidden bg-[#FFFFFF]">
                       {hasPreview && previewSrc ? (
                         <img
                           src={previewSrc}
                           alt={other.title}
                           draggable={false}
-                          className="h-full w-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                          className="block h-full w-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                         />
                       ) : (
                         <EditorialCoverPlate project={other} />

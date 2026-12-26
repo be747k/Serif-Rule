@@ -48,113 +48,11 @@ export default function ProjectDetailSheet({
 }: ProjectDetailSheetProps) {
   const pathname = usePathname();
   const sheetRef = useRef<HTMLDivElement | null>(null);
-  const previewScrollRef = useRef<HTMLDivElement | null>(null);
-  const autoScrollRafRef = useRef(0);
-  const isHoveringPreviewRef = useRef(false);
-  const userTookControlRef = useRef(false);
   const circleRefs = useRef<(SVGCircleElement | null)[]>([]);
   const maskLineRefs = useRef<(HTMLDivElement | null)[]>([]);
   const closingRef = useRef(false);
   const sheetAnimRef = useRef<Animation | null>(null);
   const blobRafRef = useRef(0);
-
-  const stopPreviewAutoScroll = useCallback(() => {
-    if (autoScrollRafRef.current) {
-      window.cancelAnimationFrame(autoScrollRafRef.current);
-      autoScrollRafRef.current = 0;
-    }
-  }, []);
-
-  const beginPreviewAutoScroll = useCallback(() => {
-    if (prefersReduced || userTookControlRef.current) return;
-    if (autoScrollRafRef.current) return;
-    const el = previewScrollRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollHeight - el.clientHeight;
-    if (maxScroll <= 4) return;
-
-    let lastTime = 0;
-    const speedPxPerSec = 180;
-
-    const step = (now: number) => {
-      if (!isHoveringPreviewRef.current || userTookControlRef.current) {
-        autoScrollRafRef.current = 0;
-        return;
-      }
-      const dt =
-        lastTime === 0 ? 1 / 60 : Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
-
-      const target = previewScrollRef.current;
-      if (!target) {
-        autoScrollRafRef.current = 0;
-        return;
-      }
-      const limit = target.scrollHeight - target.clientHeight;
-      if (target.scrollTop >= limit - 0.5) {
-        target.scrollTop = limit;
-        autoScrollRafRef.current = 0;
-        return;
-      }
-      target.scrollTop = Math.min(limit, target.scrollTop + speedPxPerSec * dt);
-      autoScrollRafRef.current = window.requestAnimationFrame(step);
-    };
-
-    autoScrollRafRef.current = window.requestAnimationFrame(step);
-  }, [prefersReduced]);
-
-  const handlePreviewEnter = useCallback(
-    (pointerType: string) => {
-      if (pointerType !== "mouse") return;
-      isHoveringPreviewRef.current = true;
-      userTookControlRef.current = false;
-      beginPreviewAutoScroll();
-    },
-    [beginPreviewAutoScroll]
-  );
-
-  const handlePreviewMove = useCallback(
-    (pointerType: string) => {
-      if (pointerType !== "mouse") return;
-      if (!isHoveringPreviewRef.current) {
-        isHoveringPreviewRef.current = true;
-      }
-      if (!userTookControlRef.current && !autoScrollRafRef.current) {
-        beginPreviewAutoScroll();
-      }
-    },
-    [beginPreviewAutoScroll]
-  );
-
-  const handlePreviewLeave = useCallback(() => {
-    isHoveringPreviewRef.current = false;
-    stopPreviewAutoScroll();
-    if (!userTookControlRef.current && previewScrollRef.current) {
-      previewScrollRef.current.scrollTo({
-        top: 0,
-        behavior: prefersReduced ? "auto" : "smooth",
-      });
-    }
-    userTookControlRef.current = false;
-  }, [prefersReduced, stopPreviewAutoScroll]);
-
-  const handleUserScrollControl = useCallback(() => {
-    userTookControlRef.current = true;
-    stopPreviewAutoScroll();
-  }, [stopPreviewAutoScroll]);
-
-  useEffect(() => {
-    isHoveringPreviewRef.current = false;
-    userTookControlRef.current = false;
-    stopPreviewAutoScroll();
-    if (previewScrollRef.current) {
-      previewScrollRef.current.scrollTop = 0;
-    }
-    return () => {
-      isHoveringPreviewRef.current = false;
-      stopPreviewAutoScroll();
-    };
-  }, [project?.id, stopPreviewAutoScroll]);
 
   const runClose = useCallback(() => {
     if (closingRef.current) return;
@@ -325,50 +223,16 @@ export default function ProjectDetailSheet({
         Close
       </button>
 
-      {/* Right on Desktop / Top on Mobile: Full-Width Scrollable Preview or SVG Ink-Bleed Poster */}
-      {project.fullImage || project.image ? (
-        <div className="relative order-1 flex h-[48svh] min-h-0 w-full shrink-0 items-center justify-center border-b border-[#D2D2D7] bg-[#F5F5F7] px-5 pb-6 pt-16 md:order-2 md:h-full md:border-b-0 md:border-l md:px-8 md:pb-8 md:pt-[76px] lg:px-10">
-          <div className="flex h-full min-h-0 w-full max-w-[740px] flex-col overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF] shadow-[0_24px_60px_rgba(0,0,0,0.08)]">
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#D2D2D7] bg-[#FFFFFF] px-3.5 font-sans text-[12px] text-[#6E6E73]">
-              <span>
-                <span className="font-mono text-[#1D1D1F]">{project.index}</span>{" "}
-                / {project.shortPlatform}
-              </span>
-              <span>
-                {project.fullImage ? "Hover or scroll preview" : "Preview"}
-              </span>
-            </div>
-
-            <div
-              ref={previewScrollRef}
-              data-lenis-prevent
-              onPointerEnter={(e) => handlePreviewEnter(e.pointerType)}
-              onPointerMove={(e) => handlePreviewMove(e.pointerType)}
-              onPointerLeave={handlePreviewLeave}
-              onWheel={handleUserScrollControl}
-              onTouchStart={handleUserScrollControl}
-              onPointerDown={handleUserScrollControl}
-              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#FFFFFF]"
-            >
-              {project.fullImage && project.image && (
-                <img
-                  src={project.image}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className="pointer-events-none absolute inset-x-0 top-0 block h-auto w-full"
-                />
-              )}
+      {/* Right on Desktop / Top on Mobile: Single 16:9 Hero Image or SVG Ink-Bleed Poster */}
+      {project.image ? (
+        <div className="relative order-1 flex h-[44svh] min-h-0 w-full shrink-0 items-center justify-center border-b border-[#D2D2D7] bg-[#F5F5F7] px-5 pb-6 pt-16 md:order-2 md:h-full md:border-b-0 md:border-l md:px-10 md:py-10 lg:px-14">
+          <div className="w-full max-w-[780px] overflow-hidden rounded-[8px] border border-[#D2D2D7] bg-[#FFFFFF] shadow-[0_24px_60px_rgba(0,0,0,0.08)]">
+            <div className="aspect-video w-full overflow-hidden bg-[#FFFFFF]">
               <img
-                src={project.fullImage ?? project.image}
-                alt={`${project.title} full page preview`}
+                src={project.image}
+                alt={`${project.title} preview`}
                 draggable={false}
-                onLoad={() => {
-                  if (isHoveringPreviewRef.current) {
-                    beginPreviewAutoScroll();
-                  }
-                }}
-                className="relative block h-auto w-full"
+                className="block h-full w-full object-cover object-top"
               />
             </div>
           </div>

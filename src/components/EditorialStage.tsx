@@ -11,7 +11,6 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { TransitionLink } from "@/components/PageTransition";
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
   Globe,
@@ -22,6 +21,12 @@ import {
 import { PROJECTS, type Project } from "@/data/projects";
 import { useSmoothScroll } from "@/components/SmoothScroll";
 import PortalTrailLayer from "@/components/PortalTrailLayer";
+import {
+  PRELOADER_RING_DEG,
+  PRELOADER_STAGGER_ORDER,
+  markPreloaderPlayed,
+  shouldRunInitialPreloader,
+} from "@/lib/preloaderState";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -72,37 +77,6 @@ const PORTAL_END = 0.9;
 const PROJECT_COUNT = PROJECTS.length;
 const LAST_INDEX = PROJECT_COUNT - 1;
 
-export const PRELOADER_STORAGE_KEY = "serif_rule_preloader_seen";
-
-let hasPlayedPreloader = false;
-let startedPreloaderThisLoad = false;
-
-export function isPreloaderInFlight(): boolean {
-  return startedPreloaderThisLoad;
-}
-
-export function hasSeenPreloaderStorage(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(PRELOADER_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function markPreloaderSeenInStorage(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(PRELOADER_STORAGE_KEY, "1");
-  } catch {
-    // Ignore storage quota or privacy-mode errors.
-  }
-}
-
-export function shouldRunInitialPreloader(): boolean {
-  return !hasPlayedPreloader;
-}
-
 // Visual slots -2..7 wrap PROJECTS circularly so both flanks stay populated from card 01 to card 06.
 const VISUAL_SLOTS = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -113,13 +87,6 @@ const HERO_ARC_INDEX_BY_SLOT = new Map<number, number>(
 );
 
 const DEG_TO_RAD = Math.PI / 180;
-
-// Preloader circular ring angles (degrees, 0° = 3 o'clock, -90° = 12 o'clock).
-// Balanced 360° circle mapping smoothly into the left-to-right U-arc during handoff.
-const PRELOADER_RING_DEG: readonly number[] = [-146, 152, 102, 44, -24, -88];
-
-// Stagger order sweeps clockwise from 12 o'clock (slot 3 at -88° first).
-const PRELOADER_STAGGER_ORDER: readonly number[] = [5, 4, 3, 2, 1, 0];
 
 function wrapIndex(slot: number): number {
   return ((slot % PROJECT_COUNT) + PROJECT_COUNT) % PROJECT_COUNT;
@@ -599,6 +566,8 @@ export default function EditorialStage({
   const [activeIndex, setActiveIndex] = useState(0);
   const [heroStateIdx, setHeroStateIdx] = useState(0);
   const [portalInteractive, setPortalInteractive] = useState(false);
+  const [heroRevealed, setHeroRevealed] = useState(false);
+  const [heroEnterDir, setHeroEnterDir] = useState<"bottom" | "top">("bottom");
 
   const hoverSlotRef = useRef(-1);
   const activeIdxRef = useRef(0);
@@ -607,6 +576,8 @@ export default function EditorialStage({
   const activeFloatRef = useRef(0);
   const rawPRef = useRef(0);
   const heroVisibleRef = useRef(true);
+  const heroRevealedRef = useRef(false);
+  const heroPassedAboveRef = useRef(false);
   const preloaderActiveRef = useRef(initialPreloader);
   const onPreloaderChangeRef = useRef(onPreloaderStateChange);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -614,15 +585,6 @@ export default function EditorialStage({
   useEffect(() => {
     onPreloaderChangeRef.current = onPreloaderStateChange;
   }, [onPreloaderStateChange]);
-
-  useIsomorphicLayoutEffect(() => {
-    if (!startedPreloaderThisLoad && hasSeenPreloaderStorage()) {
-      hasPlayedPreloader = true;
-      preloaderActiveRef.current = false;
-      setPreloaderActive(false);
-      onPreloaderChangeRef.current?.({ active: false, navReady: true });
-    }
-  }, []);
 
   const scrollToCard = useCallback(
     (index: number) => {
@@ -640,9 +602,7 @@ export default function EditorialStage({
 
   useEffect(() => {
     if (prefersReduced) {
-      hasPlayedPreloader = true;
-      markPreloaderSeenInStorage();
-      document.documentElement.setAttribute("data-preloader-seen", "1");
+      markPreloaderPlayed();
       preloaderActiveRef.current = false;
       setPreloaderActive(false);
       setHeroStateIdx(0);
@@ -717,11 +677,9 @@ export default function EditorialStage({
     const initRawP = clamp((sy - initStoryTop) / initSpan, 0, 1);
 
     const skipPreloader =
-      !startedPreloaderThisLoad &&
-      (hasPlayedPreloader ||
-        hasSeenPreloaderStorage() ||
-        initRawP > 0.02 ||
-        Boolean(window.location.hash));
+      !shouldRunInitialPreloader() ||
+      initRawP > 0.02 ||
+      Boolean(window.location.hash);
 
     let preloaderDone = skipPreloader;
     let phase: "loading" | "handoff" | "done" = skipPreloader
@@ -739,17 +697,33 @@ export default function EditorialStage({
     const totalImages = imageUrls.length;
     const preloadedImages: HTMLImageElement[] = [];
 
+    let heroRevealTimer: number | null = null;
+    heroRevealedRef.current = false;
+    heroPassedAboveRef.current = initRawP >= 0.12;
+
     if (skipPreloader) {
-      hasPlayedPreloader = true;
-      startedPreloaderThisLoad = false;
-      markPreloaderSeenInStorage();
-      document.documentElement.setAttribute("data-preloader-seen", "1");
+      markPreloaderPlayed();
       preloaderActiveRef.current = false;
       setPreloaderActive(false);
       onPreloaderChangeRef.current?.({ active: false, navReady: true });
+      if (initRawP <= 0.02) {
+        setHeroEnterDir("bottom");
+        setHeroRevealed(false);
+        heroRevealTimer = window.setTimeout(() => {
+          heroRevealTimer = null;
+          if (!heroRevealedRef.current) {
+            heroRevealedRef.current = true;
+            setHeroEnterDir("bottom");
+            setHeroRevealed(true);
+          }
+        }, 180);
+      } else {
+        setHeroEnterDir("top");
+        setHeroRevealed(false);
+      }
     } else {
-      startedPreloaderThisLoad = true;
-      markPreloaderSeenInStorage();
+      setHeroEnterDir("bottom");
+      setHeroRevealed(false);
       preloaderActiveRef.current = true;
       setPreloaderActive(true);
       onPreloaderChangeRef.current?.({ active: true, navReady: false });
@@ -858,6 +832,11 @@ export default function EditorialStage({
         }
       } else if (phase === "handoff") {
         handoffT = clamp(handoffT + dt / 0.95, 0, 1);
+        if (handoffT >= 0.36 && !heroRevealedRef.current) {
+          heroRevealedRef.current = true;
+          setHeroEnterDir("bottom");
+          setHeroRevealed(true);
+        }
         if (!navNotified && handoffT >= 0.4) {
           navNotified = true;
           onPreloaderChangeRef.current?.({ active: true, navReady: true });
@@ -865,13 +844,28 @@ export default function EditorialStage({
         if (handoffT >= 1) {
           phase = "done";
           preloaderDone = true;
-          startedPreloaderThisLoad = false;
-          hasPlayedPreloader = true;
-          markPreloaderSeenInStorage();
-          document.documentElement.setAttribute("data-preloader-seen", "1");
+          markPreloaderPlayed();
           preloaderActiveRef.current = false;
           setPreloaderActive(false);
           onPreloaderChangeRef.current?.({ active: false, navReady: true });
+        }
+      }
+
+      if (preloaderDone) {
+        if (rawP >= 0.12 && !heroPassedAboveRef.current) {
+          heroPassedAboveRef.current = true;
+          if (heroRevealedRef.current) {
+            heroRevealedRef.current = false;
+            setHeroEnterDir("top");
+            setHeroRevealed(false);
+          }
+        } else if (rawP < 0.095 && heroPassedAboveRef.current) {
+          heroPassedAboveRef.current = false;
+          if (!heroRevealedRef.current) {
+            heroRevealedRef.current = true;
+            setHeroEnterDir("top");
+            setHeroRevealed(true);
+          }
         }
       }
 
@@ -880,8 +874,6 @@ export default function EditorialStage({
         phase === "done" ? 0 : 1 - smoothstep(seg(handoffT, 0.0, 0.36));
       const bgAlpha =
         phase === "done" ? 0 : 1 - smoothstep(seg(handoffT, 0.18, 0.72));
-      const heroReveal =
-        phase === "done" ? 1 : smoothstep(seg(handoffT, 0.38, 0.94));
 
       // Preloader Backdrop & Center Lockup
       if (preloaderBgRef.current) {
@@ -914,9 +906,9 @@ export default function EditorialStage({
       }
 
       // Hero Overlay (remains visibility: visible & scale(1) so KineticWord measures accurately)
-      const heroExit = smoothstep(seg(rawP, 0.0, 0.11));
-      const heroAlpha = heroReveal * (1 - heroExit);
-      const heroLiftY = (1 - heroReveal) * 20 - heroExit * 34;
+      const heroExit = smoothstep(seg(rawP, 0.02, 0.11));
+      const heroAlpha = phase === "loading" ? 0 : 1 - heroExit;
+      const heroLiftY = -heroExit * 34;
 
       if (heroBlockRef.current) {
         heroBlockRef.current.style.opacity = heroAlpha.toFixed(3);
@@ -1264,6 +1256,9 @@ export default function EditorialStage({
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
+      if (heroRevealTimer !== null) {
+        window.clearTimeout(heroRevealTimer);
+      }
       window.cancelAnimationFrame(rafId);
       preloadedImages.forEach((img) => {
         img.onload = null;
@@ -1504,6 +1499,9 @@ export default function EditorialStage({
   const totalCountLabel = String(PROJECT_COUNT).padStart(2, "0");
   const activeHero = HERO_STATES[prefersReduced ? 0 : heroStateIdx];
   const HeroBadgeIcon = activeHero.Icon;
+  const heroYFrom = heroEnterDir === "top" ? -26 : 30;
+  const heroSubYFrom = heroEnterDir === "top" ? -20 : 22;
+  const heroCtaYFrom = heroEnterDir === "top" ? -16 : 20;
 
   if (prefersReduced) {
     const ReducedIcon = HERO_STATES[0].Icon;
@@ -1668,7 +1666,6 @@ export default function EditorialStage({
         <div
           ref={preloaderBgRef}
           data-surface="dark"
-          data-preloader-layer="true"
           aria-hidden={!preloaderActive}
           className="absolute inset-0 z-[5] bg-[#000000] will-change-[opacity]"
           style={
@@ -1681,7 +1678,6 @@ export default function EditorialStage({
         {/* Preloader Centered Lockup (SERIF & RULE + hairline, no year or index) */}
         <div
           ref={preloaderCenterRef}
-          data-preloader-layer="true"
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[15] flex flex-col items-center justify-center px-6 text-center will-change-[opacity,transform]"
           style={
@@ -1711,8 +1707,6 @@ export default function EditorialStage({
         >
           <div
             ref={heroBlockRef}
-            data-preloader-hero="true"
-            data-preloader-initial={preloaderActive ? "true" : undefined}
             className="absolute inset-x-0 top-[calc(50%+32px)] mx-auto flex w-fit max-w-[92vw] flex-col items-center px-3 text-center sm:top-[clamp(108px,15.5svh,168px)] sm:px-5 will-change-[opacity,transform]"
             style={{
               opacity: initialPreloader ? 0 : 1,
@@ -1720,14 +1714,40 @@ export default function EditorialStage({
             }}
           >
             <h1 className="font-sans text-[clamp(1.85rem,8vw,2.55rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.35rem,4.3vw,3.95rem)]">
-              <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+              <motion.span
+                initial={false}
+                animate={
+                  heroRevealed
+                    ? { opacity: 1, y: 0 }
+                    : { opacity: 0, y: heroYFrom }
+                }
+                transition={
+                  heroRevealed
+                    ? { duration: 0.72, delay: 0.04, ease: SWAP_EASE }
+                    : { duration: 0 }
+                }
+                className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06] will-change-[opacity,transform]"
+              >
                 <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
                   We build
                 </span>
                 <KineticWord word={activeHero.noun} delay={0} />
-              </span>
+              </motion.span>
 
-              <span className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
+              <motion.span
+                initial={false}
+                animate={
+                  heroRevealed
+                    ? { opacity: 1, y: 0 }
+                    : { opacity: 0, y: heroYFrom }
+                }
+                transition={
+                  heroRevealed
+                    ? { duration: 0.72, delay: 0.14, ease: SWAP_EASE }
+                    : { duration: 0 }
+                }
+                className="mt-[0.02em] flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06] will-change-[opacity,transform]"
+              >
                 <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
                   that
                 </span>
@@ -1737,20 +1757,46 @@ export default function EditorialStage({
                   Icon={HeroBadgeIcon}
                 />
                 <KineticWord word={activeHero.outcome} delay={0.07} />
-              </span>
+              </motion.span>
             </h1>
 
-            <p className="mt-2.5 sm:mt-3.5 max-w-[32ch] font-sans text-[12.5px] leading-[1.45] text-[#6E6E73] sm:max-w-[42ch] sm:text-[14.5px] sm:leading-[1.5]">
+            <motion.p
+              initial={false}
+              animate={
+                heroRevealed
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 0, y: heroSubYFrom }
+              }
+              transition={
+                heroRevealed
+                  ? { duration: 0.68, delay: 0.25, ease: SWAP_EASE }
+                  : { duration: 0 }
+              }
+              className="mt-2.5 sm:mt-3.5 max-w-[32ch] font-sans text-[12.5px] leading-[1.45] text-[#6E6E73] sm:max-w-[42ch] sm:text-[14.5px] sm:leading-[1.5] will-change-[opacity,transform]"
+            >
               Editorial Shopify storefronts, B2B web apps, and brand systems
               crafted in Mumbai.
-            </p>
+            </motion.p>
 
             <div
               ref={heroCtaRef}
               className="mt-3.5 sm:mt-5 py-1"
               style={{ pointerEvents: initialPreloader ? "none" : "auto" }}
             >
-              <div className="flex flex-nowrap sm:flex-wrap items-center justify-center gap-2 sm:gap-3">
+              <motion.div
+                initial={false}
+                animate={
+                  heroRevealed
+                    ? { opacity: 1, y: 0, scale: 1 }
+                    : { opacity: 0, y: heroCtaYFrom, scale: 0.97 }
+                }
+                transition={
+                  heroRevealed
+                    ? { duration: 0.66, delay: 0.35, ease: SWAP_EASE }
+                    : { duration: 0 }
+                }
+                className="flex flex-nowrap sm:flex-wrap items-center justify-center gap-2 sm:gap-3 will-change-[opacity,transform]"
+              >
                 <button
                   type="button"
                   data-cursor="link"
@@ -1768,13 +1814,8 @@ export default function EditorialStage({
                 >
                   Explore selected work
                 </button>
-              </div>
+              </motion.div>
             </div>
-
-            <span className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] text-[#6E6E73] sm:mt-6">
-              <span>Scroll to explore</span>
-              <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </span>
           </div>
         </div>
 

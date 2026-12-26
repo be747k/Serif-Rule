@@ -15,6 +15,8 @@ import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { getProjectBySlug } from "@/data/projects";
+import SitePreloader from "@/components/SitePreloader";
+import { markPreloaderPlayed } from "@/lib/preloaderState";
 
 const SMOOTH_EASE = [0.32, 0.72, 0, 1] as const;
 const EASE_OUT_APPLE = [0.22, 1, 0.36, 1] as const;
@@ -135,6 +137,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
       targetPathRef.current = destPath;
       setTargetLabel(getRouteLabel(destPath));
+      markPreloaderPlayed();
       setPhase("entering");
 
       pushTimerRef.current = window.setTimeout(() => {
@@ -170,6 +173,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   return (
     <PageTransitionContext.Provider value={contextValue}>
       {children}
+
+      <SitePreloader />
 
       {phase !== "idle" && (
         <div

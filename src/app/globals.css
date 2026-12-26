@@ -129,19 +129,3 @@ body {
     display: flex;
   }
 }
-
-html[data-preloader-seen="1"] [data-preloader-layer="true"] {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-html[data-preloader-seen="1"] [data-preloader-hero="true"][data-preloader-initial="true"] {
-  opacity: 1 !important;
-}
-
-html[data-preloader-seen="1"] [data-preloader-nav="true"] {
-  opacity: 1 !important;
-  transform: translateY(0) !important;
-  pointer-events: auto !important;
-}

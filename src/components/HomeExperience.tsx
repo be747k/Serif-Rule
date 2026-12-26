@@ -1,23 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PROJECTS, type Project } from "@/data/projects";
 import Navbar, { type NavSection } from "@/components/Navbar";
-import EditorialStage, {
-  SWEEP_START,
-  hasSeenPreloaderStorage,
-  isPreloaderInFlight,
-  shouldRunInitialPreloader,
-} from "@/components/EditorialStage";
+import EditorialStage, { SWEEP_START } from "@/components/EditorialStage";
+import { shouldRunInitialPreloader } from "@/lib/preloaderState";
 import ManifestoTrack from "@/components/ManifestoTrack";
 import Footer from "@/components/Footer";
 import ProjectDetailSheet from "@/components/ProjectDetailSheet";
 import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
 import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function HomeContent() {
   const { stop, start, scrollTo } = useSmoothScroll();
@@ -34,12 +27,6 @@ function HomeContent() {
     originRect: DOMRect | null;
   }>({ project: null, originRect: null });
   const [inquiryOpen, setInquiryOpen] = useState(false);
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isPreloaderInFlight() && hasSeenPreloaderStorage()) {
-      setPreloaderState({ active: false, navReady: true });
-    }
-  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");

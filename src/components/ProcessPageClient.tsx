@@ -432,33 +432,11 @@ function ProcessPageContent() {
         {/* Unified Monumental Header + Jump Bar + Merged Thesis (#FFFFFF) */}
         <section className="mx-auto max-w-[1440px] px-6 pb-16 pt-[124px] max-md:pb-12 max-md:pt-[96px] sm:px-10 lg:px-14">
           <SectionReveal>
-          {/* Row 1: Monumental Process Display Header + Dual CTAs */}
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <h1 className="font-sans text-[clamp(3.6rem,10.5vw,9.2rem)] font-semibold leading-[0.88] tracking-[-0.055em] text-[#1D1D1F]">
-                Process
-              </h1>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pb-1 sm:pb-2">
-              <button
-                type="button"
-                data-cursor="link"
-                onClick={() => setInquiryOpen(true)}
-                className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
-              >
-                <span>Book a call</span>
-                <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                data-cursor="link"
-                onClick={() => scrollTo("#method", 0)}
-                className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
-              >
-                Jump to method &darr;
-              </button>
-            </div>
+          {/* Row 1: Monumental Process Display Header */}
+          <div>
+            <h1 className="font-sans text-[clamp(3.6rem,10.5vw,9.2rem)] font-semibold leading-[0.88] tracking-[-0.055em] text-[#1D1D1F]">
+              Process
+            </h1>
           </div>
 
           {/* Row 2: Slim 1px Hairline Jump Sub-Bar */}

@@ -21,8 +21,6 @@ interface NavbarProps {
 const NAV_ITEMS: { label: string; target: NavSection }[] = [
   { label: "Work", target: "work" },
   { label: "Process", target: "process" },
-  { label: "Manifesto", target: "manifesto" },
-  { label: "Contact", target: "contact" },
 ];
 
 const NAV_EASE = [0.22, 1, 0.36, 1] as const;
@@ -118,7 +116,6 @@ export default function Navbar({
   return (
     <>
       <header
-        data-preloader-nav={hiddenForPreloader ? "true" : undefined}
         className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color,opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:h-[64px] ${
           darkMode
             ? "border-[#2C2C2E] bg-[#000000]/85 text-[#FFFFFF]"
@@ -166,58 +163,30 @@ export default function Navbar({
                   ? "text-[#86868B] hover:text-[#FFFFFF]"
                   : "text-[#6E6E73] hover:text-[#1D1D1F]"
               }`;
-
-              if (item.target === "work" || item.target === "process") {
-                const isActive = item.target === "work" ? isWork : isProcess;
-                const href = item.target === "work" ? "/work" : "/process";
-                return (
-                  <TransitionLink
-                    key={item.target}
-                    href={href}
-                    data-cursor="link"
-                    aria-current={isActive ? "page" : undefined}
-                    className={`${baseClass} ${
-                      isActive
-                        ? darkMode
-                          ? "!text-[#FFFFFF]"
-                          : "!text-[#1D1D1F]"
-                        : ""
-                    }`}
-                  >
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="inline-block h-[5px] w-[5px] rounded-full bg-[#0071E3]"
-                      />
-                    )}
-                    <span>{item.label}</span>
-                  </TransitionLink>
-                );
-              }
-
-              if (!isHome && item.target === "manifesto") {
-                return (
-                  <TransitionLink
-                    key={item.target}
-                    href={`/#${item.target}`}
-                    data-cursor="link"
-                    className={baseClass}
-                  >
-                    {item.label}
-                  </TransitionLink>
-                );
-              }
-
+              const isActive = item.target === "work" ? isWork : isProcess;
+              const href = item.target === "work" ? "/work" : "/process";
               return (
-                <button
+                <TransitionLink
                   key={item.target}
-                  type="button"
+                  href={href}
                   data-cursor="link"
-                  onClick={() => handleNavClick(item.target)}
-                  className={baseClass}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`${baseClass} ${
+                    isActive
+                      ? darkMode
+                        ? "!text-[#FFFFFF]"
+                        : "!text-[#1D1D1F]"
+                      : ""
+                  }`}
                 >
-                  {item.label}
-                </button>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-[5px] w-[5px] rounded-full bg-[#0071E3]"
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </TransitionLink>
               );
             })}
           </nav>
@@ -360,33 +329,16 @@ export default function Navbar({
                       </>
                     );
 
-                    const linkContent =
-                      item.target === "work" || item.target === "process" ? (
-                        <TransitionLink
-                          href={item.target === "work" ? "/work" : "/process"}
-                          aria-current={isRouteActive ? "page" : undefined}
-                          onClick={() => setMenuOpen(false)}
-                          className={rowClass}
-                        >
-                          {inner}
-                        </TransitionLink>
-                      ) : !isHome && item.target === "manifesto" ? (
-                        <TransitionLink
-                          href={`/#${item.target}`}
-                          onClick={() => setMenuOpen(false)}
-                          className={rowClass}
-                        >
-                          {inner}
-                        </TransitionLink>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleNavClick(item.target)}
-                          className={rowClass}
-                        >
-                          {inner}
-                        </button>
-                      );
+                    const linkContent = (
+                      <TransitionLink
+                        href={item.target === "work" ? "/work" : "/process"}
+                        aria-current={isRouteActive ? "page" : undefined}
+                        onClick={() => setMenuOpen(false)}
+                        className={rowClass}
+                      >
+                        {inner}
+                      </TransitionLink>
+                    );
 
                     return (
                       <motion.div
