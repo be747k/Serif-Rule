@@ -53,6 +53,12 @@ Defined in `:root` and mapped via `@theme inline` inside `src/app/globals.css`:
 * Odd/dark plates (`isDark: true`): `#000000` or `#1D1D1F` fill, `#FFFFFF` ink, `#86868B` muted, `#2C2C2E` / `#3A3A3C` border, `#FFFFFF` hover border, shadow `0 24px 48px rgba(0,0,0,0.22)`.
 * Even/light plates (`isDark: false`): `#F5F5F7` fill, `#1D1D1F` ink, `#6E6E73` muted, `#D2D2D7` border, `#0071E3` hover border, shadow `0 18px 40px rgba(0,0,0,0.10)`.
 
+**Accent Blue Governance (`#0071E3` / `#2997FF`):**
+* **Restraint target:** Keep every page 95% monochrome (`#FFFFFF`, `#F5F5F7`, `#1D1D1F`, `#6E6E73`, `#86868B`, `#D2D2D7`, `#000000`). Blue functions strictly as a directional and live-status signal.
+* **Light canvas accent (`#0071E3` on `#FFFFFF` / `#F5F5F7`):** Active scroll-spy chapter states (`border-l-2` + text), the fixed `2px` reading progress hairline under `Navbar`, inline text links (such as sidebar `LIVE URL` and hover titles on `Other case studies`), mono micro-indices (`01`, `02`, `03`), `4px × 4px` bullet markers, `6px` live status dots, and keyboard focus rings (`focus-visible:ring-[#0071E3]`).
+* **Dark canvas accent (`#2997FF` on `#000000`):** Secondary inline links (such as `Or view all 6 builds →`), `6px` eyebrow micro-dots, and keyboard focus rings (`focus-visible:ring-[#2997FF]`) where `#0071E3` would lose crisp contrast on pure black.
+* **Forbidden uses:** Do not use `#0071E3` or `#2997FF` for solid section backgrounds, full card fills, large display headlines, primary solid CTA button fills (primary pills stay `#000000` on light and `#FFFFFF` on dark), or pill-shaped metadata tags.
+
 ---
 
 ## 3. Typography System

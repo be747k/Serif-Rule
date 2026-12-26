@@ -14,6 +14,7 @@ import {
 import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
+import { getProjectBySlug } from "@/data/projects";
 
 const SMOOTH_EASE = [0.32, 0.72, 0, 1] as const;
 const EASE_OUT_APPLE = [0.22, 1, 0.36, 1] as const;
@@ -35,7 +36,15 @@ const ROUTE_META: Record<string, RouteMeta> = {
 };
 
 function getRouteMeta(pathname: string): RouteMeta {
-  return ROUTE_META[pathname] ?? { index: "00", label: "Serif & Rule" };
+  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
+  if (pathname.startsWith("/work/")) {
+    const slug = pathname.slice("/work/".length).split("/")[0];
+    const project = getProjectBySlug(slug);
+    if (project) {
+      return { index: project.index, label: project.shortMark };
+    }
+  }
+  return { index: "00", label: "Serif & Rule" };
 }
 
 type TransitionPhase = "idle" | "entering" | "holding" | "exiting";

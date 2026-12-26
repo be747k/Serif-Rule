@@ -39,7 +39,7 @@ export default function Navbar({
 }: NavbarProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
-  const isWork = pathname === "/work";
+  const isWork = pathname === "/work" || pathname.startsWith("/work/");
   const isProcess = pathname === "/process";
   const [darkMode, setDarkMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

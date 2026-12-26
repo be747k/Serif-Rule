@@ -12,7 +12,6 @@ import {
 } from "@/data/projects";
 import Navbar, { type NavSection } from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import ProjectDetailSheet from "@/components/ProjectDetailSheet";
 import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
 import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
@@ -289,10 +288,6 @@ function WorkPageContent() {
   const [viewMode, setViewMode] = useState<WorkViewMode>("list");
   const [activeFilter, setActiveFilter] = useState<WorkFilter>("All");
   const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
-  const [detailState, setDetailState] = useState<{
-    project: Project | null;
-    originRect: DOMRect | null;
-  }>({ project: null, originRect: null });
   const [inquiryOpen, setInquiryOpen] = useState(false);
 
   useEffect(() => {
@@ -304,7 +299,7 @@ function WorkPageContent() {
   }, []);
 
   useEffect(() => {
-    if (detailState.project || inquiryOpen) {
+    if (inquiryOpen) {
       stop();
     } else {
       start();
@@ -312,7 +307,7 @@ function WorkPageContent() {
     return () => {
       start();
     };
-  }, [detailState.project, inquiryOpen, stop, start]);
+  }, [inquiryOpen, stop, start]);
 
   useEffect(() => {
     if (viewMode !== "list") {
@@ -357,32 +352,6 @@ function WorkPageContent() {
     },
     [scrollTo]
   );
-
-  const handleSelectProject = useCallback(
-    (project: Project, originRect: DOMRect) => {
-      setHoveredProjectId(null);
-      setDetailState({ project, originRect });
-    },
-    []
-  );
-
-  const handleCloseDetail = useCallback(() => {
-    setDetailState({ project: null, originRect: null });
-  }, []);
-
-  const handleNextProject = useCallback(() => {
-    setDetailState((prev) => {
-      if (!prev.project) return prev;
-      const idx = PROJECTS.findIndex((p) => p.id === prev.project?.id);
-      const next = PROJECTS[(idx + 1) % PROJECTS.length];
-      return { project: next, originRect: prev.originRect };
-    });
-  }, []);
-
-  const handleInquireFromDetail = useCallback(() => {
-    setDetailState({ project: null, originRect: null });
-    setInquiryOpen(true);
-  }, []);
 
   const viewOptions: { id: WorkViewMode; label: string; icon: ReactNode }[] = [
     { id: "list", label: "List view", icon: <ListIcon /> },
@@ -503,57 +472,50 @@ function WorkPageContent() {
               >
                 <div>
                   {filteredProjects.map((project) => (
-                    <button
+                    <div
                       key={project.id}
-                      type="button"
-                      data-cursor="open"
                       onPointerEnter={() => setHoveredProjectId(project.id)}
                       onPointerLeave={() => {
                         setHoveredProjectId((prev) =>
                           prev === project.id ? null : prev
                         );
                       }}
-                      onFocus={() => setHoveredProjectId(project.id)}
-                      onBlur={() => {
-                        setHoveredProjectId((prev) =>
-                          prev === project.id ? null : prev
-                        );
-                      }}
-                      onClick={(e) =>
-                        handleSelectProject(
-                          project,
-                          e.currentTarget.getBoundingClientRect()
-                        )
-                      }
-                      className="group flex w-full cursor-pointer items-baseline justify-between gap-6 border-t border-[#D2D2D7] px-1 py-6 text-left transition-colors duration-200 last:border-b hover:bg-[#F5F5F7]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3] sm:px-2 sm:py-8"
                     >
-                      <div className="flex min-w-0 items-baseline gap-4 sm:gap-6">
-                        <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] text-[#86868B]">
-                          {project.index}
-                        </span>
-                        <span className="truncate font-sans text-[clamp(1.75rem,4.2vw,3.6rem)] font-normal leading-[1.06] tracking-[-0.035em] text-[#1D1D1F] transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1.5 group-hover:text-[#0071E3]">
-                          {project.title}
-                        </span>
-                      </div>
+                      <TransitionLink
+                        href={`/work/${project.slug}`}
+                        data-cursor="open"
+                        onClick={() => setHoveredProjectId(null)}
+                        className="group flex w-full cursor-pointer items-baseline justify-between gap-6 border-t border-[#D2D2D7] px-1 py-6 text-left transition-colors duration-200 hover:bg-[#F5F5F7]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3] sm:px-2 sm:py-8"
+                      >
+                        <div className="flex min-w-0 items-baseline gap-4 sm:gap-6">
+                          <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] text-[#86868B]">
+                            {project.index}
+                          </span>
+                          <span className="truncate font-sans text-[clamp(1.75rem,4.2vw,3.6rem)] font-normal leading-[1.06] tracking-[-0.035em] text-[#1D1D1F] transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1.5 group-hover:text-[#0071E3]">
+                            {project.title}
+                          </span>
+                        </div>
 
-                      <div className="flex shrink-0 items-baseline gap-6 text-right">
-                        <span className="hidden font-sans text-[13.5px] text-[#86868B] transition-colors duration-200 group-hover:text-[#1D1D1F] sm:inline sm:text-[15px]">
-                          {project.role}
-                        </span>
-                        <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
-                          {project.shortPlatform} &middot; {project.year}
-                        </span>
-                      </div>
-                    </button>
+                        <div className="flex shrink-0 items-baseline gap-6 text-right">
+                          <span className="hidden font-sans text-[13.5px] text-[#86868B] transition-colors duration-200 group-hover:text-[#1D1D1F] sm:inline sm:text-[15px]">
+                            {project.role}
+                          </span>
+                          <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
+                            {project.shortPlatform} &middot; {project.year}
+                          </span>
+                        </div>
+                      </TransitionLink>
+                    </div>
                   ))}
+                  {filteredProjects.length > 0 && (
+                    <div className="border-t border-[#D2D2D7]" />
+                  )}
                 </div>
 
                 {/* Desktop Floating Hover Preview Plate */}
                 <div className="pointer-events-none fixed bottom-10 right-14 z-30 hidden w-[280px] lg:block">
                   <AnimatePresence>
-                    {hoveredProject &&
-                      !detailState.project &&
-                      !prefersReduced && (
+                    {hoveredProject && !prefersReduced && (
                         <motion.div
                           key={hoveredProject.project.id}
                           initial={{ opacity: 0, y: 12, scale: 0.97 }}
@@ -591,16 +553,10 @@ function WorkPageContent() {
                 className="grid grid-cols-1 gap-x-6 gap-y-10 pb-20 pt-8 max-md:pb-14 sm:grid-cols-2 lg:grid-cols-3"
               >
                 {filteredProjects.map((project, idx) => (
-                  <button
+                  <TransitionLink
                     key={project.id}
-                    type="button"
+                    href={`/work/${project.slug}`}
                     data-cursor="open"
-                    onClick={(e) =>
-                      handleSelectProject(
-                        project,
-                        e.currentTarget.getBoundingClientRect()
-                      )
-                    }
                     className="group block w-full cursor-pointer text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3]"
                   >
                     <ProjectPlate
@@ -617,7 +573,7 @@ function WorkPageContent() {
                         {project.role}
                       </p>
                     </div>
-                  </button>
+                  </TransitionLink>
                 ))}
               </motion.div>
             )}
@@ -635,16 +591,10 @@ function WorkPageContent() {
                 className="space-y-14 pb-20 pt-8 max-md:pb-14 sm:space-y-20"
               >
                 {filteredProjects.map((project, idx) => (
-                  <button
+                  <TransitionLink
                     key={project.id}
-                    type="button"
+                    href={`/work/${project.slug}`}
                     data-cursor="open"
-                    onClick={(e) =>
-                      handleSelectProject(
-                        project,
-                        e.currentTarget.getBoundingClientRect()
-                      )
-                    }
                     className="group grid w-full cursor-pointer grid-cols-1 items-end gap-6 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3] lg:grid-cols-12 lg:gap-10"
                   >
                     <div className="lg:col-span-8">
@@ -679,7 +629,7 @@ function WorkPageContent() {
                         </span>
                       </div>
                     </div>
-                  </button>
+                  </TransitionLink>
                 ))}
               </motion.div>
             )}
@@ -725,15 +675,6 @@ function WorkPageContent() {
       </main>
 
       <Footer />
-
-      <ProjectDetailSheet
-        project={detailState.project}
-        originRect={detailState.originRect}
-        onClose={handleCloseDetail}
-        onNext={handleNextProject}
-        onInquire={handleInquireFromDetail}
-        prefersReduced={prefersReduced}
-      />
 
       <InquiryDrawer open={inquiryOpen} onClose={() => setInquiryOpen(false)} />
 

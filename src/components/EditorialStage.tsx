@@ -529,7 +529,7 @@ export default function EditorialStage({
   const slotRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const galleryTopRef = useRef<HTMLDivElement | null>(null);
   const captionWrapRef = useRef<HTMLDivElement | null>(null);
-  const captionActionRef = useRef<HTMLButtonElement | null>(null);
+  const captionActionsWrapRef = useRef<HTMLDivElement | null>(null);
   const galleryBottomRef = useRef<HTMLDivElement | null>(null);
   const progressBarRef = useRef<HTMLSpanElement | null>(null);
 
@@ -1073,8 +1073,8 @@ export default function EditorialStage({
           chromeOut * 10
         ).toFixed(1)}px, 0)`;
       }
-      if (captionActionRef.current) {
-        captionActionRef.current.style.pointerEvents =
+      if (captionActionsWrapRef.current) {
+        captionActionsWrapRef.current.style.pointerEvents =
           captionAlpha > 0.5 ? "auto" : "none";
       }
 
@@ -1851,15 +1851,17 @@ export default function EditorialStage({
             </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-center gap-4">
+          <div
+            ref={captionActionsWrapRef}
+            className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5"
+            style={{ pointerEvents: "none" }}
+          >
             <span className="font-mono text-[11px] text-[#86868B]">
               {activeProject.year}
             </span>
             <button
-              ref={captionActionRef}
               type="button"
               data-cursor="link"
-              style={{ pointerEvents: "none" }}
               onClick={() => {
                 const centerSlotIdx = VISUAL_SLOTS.indexOf(
                   activeIndex as (typeof VISUAL_SLOTS)[number]
@@ -1876,10 +1878,20 @@ export default function EditorialStage({
                   );
                 onSelectProject(activeProject, fallbackRect);
               }}
+              className="cursor-pointer text-[12px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F]"
+            >
+              Quick preview
+            </button>
+            <span aria-hidden="true" className="text-[#D2D2D7]">
+              /
+            </span>
+            <TransitionLink
+              href={`/work/${activeProject.slug}`}
+              data-cursor="link"
               className="cursor-pointer text-[12px] font-medium text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3]"
             >
-              View case &rarr;
-            </button>
+              Read full case study &rarr;
+            </TransitionLink>
           </div>
 
           <p className="mt-3 line-clamp-2 max-w-[34ch] text-[13.5px] leading-[1.55] text-[#6E6E73] sm:hidden">

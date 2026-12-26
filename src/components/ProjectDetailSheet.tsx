@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { TransitionLink } from "@/components/PageTransition";
 import type { Project } from "@/data/projects";
 
@@ -687,13 +687,23 @@ export default function ProjectDetailSheet({
               }}
               className="flex flex-wrap items-center gap-3"
             >
+              <TransitionLink
+                href={`/work/${project.slug}`}
+                onClick={onClose}
+                data-cursor="link"
+                className="inline-flex h-[42px] items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-5 font-sans text-[13.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
+              >
+                <span>Read full case study</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+              </TransitionLink>
+
               {project.liveUrl && (
                 <a
                   href={project.liveUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   data-cursor="link"
-                  className="inline-flex h-[42px] items-center gap-2 rounded-full bg-[#000000] px-5 font-sans text-[13.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
+                  className="inline-flex h-[42px] items-center gap-2 whitespace-nowrap rounded-full border border-[#D2D2D7] bg-transparent px-5 font-sans text-[13.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#000000] hover:bg-[#F5F5F7]"
                 >
                   <span>Visit Live Site</span>
                   <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
