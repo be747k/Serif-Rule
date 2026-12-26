@@ -15,7 +15,12 @@ import { MotionConfig } from "motion/react";
 interface SmoothScrollContextValue {
   stop: () => void;
   start: () => void;
-  scrollTo: (target: string | number, offset?: number) => void;
+  scrollTo: (
+    target: string | number,
+    offset?: number,
+    duration?: number,
+    easing?: "expoOut" | "inOutCubic"
+  ) => void;
 }
 
 const SmoothScrollContext = createContext<SmoothScrollContextValue>({
@@ -33,6 +38,8 @@ interface SmoothScrollProps {
 }
 
 const EXPO_OUT = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
+const EASE_IN_OUT_CUBIC = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 export default function SmoothScroll({ children }: SmoothScrollProps) {
   const lenisRef = useRef<Lenis | null>(null);
@@ -45,26 +52,33 @@ export default function SmoothScroll({ children }: SmoothScrollProps) {
     lenisRef.current?.start();
   }, []);
 
-  const scrollTo = useCallback((target: string | number, offset = -68) => {
-    const lenis = lenisRef.current;
+  const scrollTo = useCallback(
+    (
+      target: string | number,
+      offset = -68,
+      duration = 1.15,
+      easing: "expoOut" | "inOutCubic" = "expoOut"
+    ) => {
+      const lenis = lenisRef.current;
+      const easeFn = easing === "inOutCubic" ? EASE_IN_OUT_CUBIC : EXPO_OUT;
 
-    if (lenis) {
-      if (target === "#") {
-        lenis.scrollTo(0, { duration: 1.15, easing: EXPO_OUT });
+      if (lenis) {
+        if (target === "#") {
+          lenis.scrollTo(0, { duration, easing: easeFn });
+          return;
+        }
+
+        if (typeof target === "number") {
+          lenis.scrollTo(target, { duration, easing: easeFn });
+          return;
+        }
+
+        const el = document.querySelector(target);
+        if (el instanceof HTMLElement) {
+          lenis.scrollTo(el, { offset, duration, easing: easeFn });
+        }
         return;
       }
-
-      if (typeof target === "number") {
-        lenis.scrollTo(target, { duration: 1.15, easing: EXPO_OUT });
-        return;
-      }
-
-      const el = document.querySelector(target);
-      if (el instanceof HTMLElement) {
-        lenis.scrollTo(el, { offset, duration: 1.15, easing: EXPO_OUT });
-      }
-      return;
-    }
 
     if (target === "#" || target === 0) {
       window.scrollTo({ top: 0, behavior: "auto" });

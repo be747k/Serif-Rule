@@ -64,9 +64,10 @@ const HERO_STATES = [
 ] as const;
 
 const SWAP_EASE = [0.22, 1, 0.36, 1] as const;
-export const SWEEP_START = 0.18;
-const SWEEP_END = 0.74;
-const PORTAL_START = 0.76;
+const MORPH_END = 0.17;
+export const SWEEP_START = 0.21;
+const SWEEP_END = 0.75;
+const PORTAL_START = 0.77;
 const PORTAL_END = 0.9;
 const PROJECT_COUNT = PROJECTS.length;
 const LAST_INDEX = PROJECT_COUNT - 1;
@@ -527,7 +528,6 @@ export default function EditorialStage({
 
   const slotRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const galleryTopRef = useRef<HTMLDivElement | null>(null);
-  const gallerySlashRef = useRef<HTMLDivElement | null>(null);
   const captionWrapRef = useRef<HTMLDivElement | null>(null);
   const captionActionRef = useRef<HTMLButtonElement | null>(null);
   const galleryBottomRef = useRef<HTMLDivElement | null>(null);
@@ -549,6 +549,8 @@ export default function EditorialStage({
 
   const hoverSlotRef = useRef(-1);
   const activeIdxRef = useRef(0);
+  const stepTargetIdxRef = useRef(0);
+  const stepCooldownUntilRef = useRef(0);
   const activeFloatRef = useRef(0);
   const rawPRef = useRef(0);
   const heroVisibleRef = useRef(true);
@@ -563,12 +565,13 @@ export default function EditorialStage({
   const scrollToCard = useCallback(
     (index: number) => {
       const clampedIdx = clamp(index, 0, LAST_INDEX);
+      stepTargetIdxRef.current = clampedIdx;
       const storyEl = storyRef.current;
       if (!storyEl) return;
       const span = Math.max(1, storyEl.offsetHeight - window.innerHeight);
       const targetP =
         SWEEP_START + (clampedIdx / LAST_INDEX) * (SWEEP_END - SWEEP_START);
-      scrollTo(storyEl.offsetTop + span * targetP);
+      scrollTo(storyEl.offsetTop + span * targetP, 0, 0.95, "inOutCubic");
     },
     [scrollTo]
   );
@@ -753,7 +756,7 @@ export default function EditorialStage({
       if (!preloaderDone) {
         sy = 0;
       } else {
-        sy = damp(sy, targetY, isTouchLike ? 13 : 10, dt);
+        sy = damp(sy, targetY, isTouchLike ? 15 : 12, dt);
         if (Math.abs(targetY - sy) < 0.25) sy = targetY;
       }
 
@@ -866,9 +869,9 @@ export default function EditorialStage({
       const preDriftRad =
         phase === "loading" ? (loadP - 1) * 0.14 : (1 - hEase) * 0.0;
 
-      // Filmstrip horizontal sweep (SWEEP_START -> SWEEP_END)
+      // Filmstrip horizontal sweep (SWEEP_START -> SWEEP_END) with silky linear tracking
       const targetFloat = seg(rawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
-      trackFloat = damp(trackFloat, targetFloat, isTouchLike ? 11 : 8.5, dt);
+      trackFloat = damp(trackFloat, targetFloat, isTouchLike ? 14 : 11, dt);
       if (Math.abs(targetFloat - trackFloat) < 0.0004) {
         trackFloat = targetFloat;
       }
@@ -878,9 +881,12 @@ export default function EditorialStage({
       if (nearestIdx !== activeIdxRef.current) {
         activeIdxRef.current = nearestIdx;
         setActiveIndex(nearestIdx);
+        if (now >= stepCooldownUntilRef.current) {
+          stepTargetIdxRef.current = nearestIdx;
+        }
       }
 
-      const morphT = easeInOutCubic(seg(rawP, 0.0, SWEEP_START));
+      const morphT = easeInOutCubic(seg(rawP, 0.0, MORPH_END));
       const stepX = cardW + gap;
       const inHeroHalo = preloaderDone && rawP < 0.08;
 
@@ -1037,10 +1043,15 @@ export default function EditorialStage({
         el.style.pointerEvents = pointerEvents;
       }
 
-      // Gallery chrome fades in as filmstrip locks (0.12 -> 0.18) and fades out before portal (0.74 -> 0.79)
-      const chromeIn = smoothstep(seg(rawP, 0.12, SWEEP_START));
-      const chromeOut = smoothstep(seg(rawP, SWEEP_END, 0.79));
+      // Gallery chrome fades in only after the U-arc morph lands flat (MORPH_END -> SWEEP_START)
+      const chromeIn = smoothstep(seg(rawP, MORPH_END, SWEEP_START));
+      const chromeOut = smoothstep(seg(rawP, SWEEP_END, 0.8));
       const chromeAlpha = preloaderDone ? chromeIn * (1 - chromeOut) : 0;
+
+      // Sync caption strictly to centered slide so incoming text dissolves smoothly across the glide
+      const slideDist = Math.abs(trackFloat - activeIdxRef.current);
+      const slideFocus = 1 - smoothstep(seg(slideDist, 0.12, 0.46));
+      const captionAlpha = chromeAlpha * slideFocus;
 
       if (galleryTopRef.current) {
         galleryTopRef.current.style.opacity = chromeAlpha.toFixed(3);
@@ -1052,28 +1063,19 @@ export default function EditorialStage({
           chromeAlpha > 0.5 ? "auto" : "none";
       }
 
-      if (gallerySlashRef.current) {
-        const slashTop = galleryCenterY - cardH / 2 - (isMobile ? 34 : 42);
-        gallerySlashRef.current.style.top = `${slashTop.toFixed(1)}px`;
-        gallerySlashRef.current.style.opacity = chromeAlpha.toFixed(3);
-        gallerySlashRef.current.style.transform = `translate3d(0, ${(
-          (1 - chromeIn) * 10 -
-          chromeOut * 8
-        ).toFixed(1)}px, 0)`;
-      }
-
       if (captionWrapRef.current) {
         const capTop = galleryCenterY + cardH / 2 + (isMobile ? 22 : 28);
         captionWrapRef.current.style.top = `${capTop.toFixed(1)}px`;
-        captionWrapRef.current.style.opacity = chromeAlpha.toFixed(3);
+        captionWrapRef.current.style.opacity = captionAlpha.toFixed(3);
         captionWrapRef.current.style.transform = `translate3d(0, ${(
           (1 - chromeIn) * 14 +
+          (1 - slideFocus) * 10 +
           chromeOut * 10
         ).toFixed(1)}px, 0)`;
       }
       if (captionActionRef.current) {
         captionActionRef.current.style.pointerEvents =
-          chromeAlpha > 0.5 ? "auto" : "none";
+          captionAlpha > 0.5 ? "auto" : "none";
       }
 
       if (galleryBottomRef.current) {
@@ -1202,6 +1204,198 @@ export default function EditorialStage({
       }
     };
   }, [prefersReduced]);
+
+  useEffect(() => {
+    if (prefersReduced) return;
+    const storyEl = storyRef.current;
+    if (!storyEl) return;
+
+    let lastWheelTime = 0;
+    let inertiaLocked = false;
+    let lastStepDir = 0;
+    let minAbsDeltaSinceStep = Infinity;
+    let wheelAccum = 0;
+    let accumDir = 0;
+    let idleSnapTimer: number | null = null;
+
+    const getLiveProgress = () => {
+      const rect = storyEl.getBoundingClientRect();
+      const storyTop = rect.top + window.scrollY;
+      const span = Math.max(1, storyEl.offsetHeight - window.innerHeight);
+      return clamp((window.scrollY - storyTop) / span, 0, 1);
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (
+        preloaderActiveRef.current ||
+        document.body.style.overflow === "hidden" ||
+        Math.abs(e.deltaY) < 0.5
+      ) {
+        return;
+      }
+
+      const liveP = getLiveProgress();
+      if (liveP < SWEEP_START - 0.02 || liveP > SWEEP_END + 0.025) {
+        return;
+      }
+
+      const now = performance.now();
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const absDelta = Math.abs(e.deltaY);
+
+      // Unlock inertia tail FIRST so a fresh deliberate scroll at a boundary can pass through cleanly
+      if (inertiaLocked) {
+        const paused = now - lastWheelTime > 140;
+        const reversedAfterCooldown =
+          now >= stepCooldownUntilRef.current && dir !== lastStepDir;
+        const reacceleratedAfterCooldown =
+          now >= stepCooldownUntilRef.current &&
+          absDelta > minAbsDeltaSinceStep * 1.8 &&
+          absDelta >= 28;
+        if (paused || reversedAfterCooldown || reacceleratedAfterCooldown) {
+          inertiaLocked = false;
+        }
+      }
+
+      const isLockedOrCooling =
+        inertiaLocked || now < stepCooldownUntilRef.current;
+
+      // Clean boundary passthrough to Hero U-Arc (up from Card 01) or Obsidian Portal (down from Card 06)
+      if (
+        !isLockedOrCooling &&
+        dir < 0 &&
+        stepTargetIdxRef.current === 0 &&
+        liveP <= SWEEP_START + 0.015
+      ) {
+        wheelAccum = 0;
+        return;
+      }
+      if (
+        !isLockedOrCooling &&
+        dir > 0 &&
+        stepTargetIdxRef.current === LAST_INDEX &&
+        liveP >= SWEEP_END - 0.015
+      ) {
+        wheelAccum = 0;
+        return;
+      }
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      if (inertiaLocked) {
+        minAbsDeltaSinceStep = Math.min(minAbsDeltaSinceStep, absDelta);
+        lastWheelTime = now;
+        return;
+      }
+
+      if (now < stepCooldownUntilRef.current) {
+        lastWheelTime = now;
+        return;
+      }
+
+      if (dir !== accumDir || now - lastWheelTime > 160) {
+        wheelAccum = 0;
+      }
+      accumDir = dir;
+      wheelAccum += absDelta;
+      lastWheelTime = now;
+
+      if (wheelAccum < 24) {
+        return;
+      }
+
+      let nextIdx: number;
+      if (dir > 0 && liveP < SWEEP_START - 0.015) {
+        nextIdx = 0;
+      } else if (dir < 0 && liveP > SWEEP_END + 0.01) {
+        nextIdx = LAST_INDEX;
+      } else {
+        nextIdx = clamp(stepTargetIdxRef.current + dir, 0, LAST_INDEX);
+      }
+
+      if (nextIdx === stepTargetIdxRef.current) {
+        wheelAccum = 0;
+        return;
+      }
+
+      scrollToCard(nextIdx);
+      wheelAccum = 0;
+      stepCooldownUntilRef.current = now + 760;
+      inertiaLocked = true;
+      lastStepDir = dir;
+      minAbsDeltaSinceStep = absDelta;
+    };
+
+    const handleScrollIdle = () => {
+      if (idleSnapTimer !== null) {
+        window.clearTimeout(idleSnapTimer);
+      }
+      idleSnapTimer = window.setTimeout(() => {
+        idleSnapTimer = null;
+        if (
+          preloaderActiveRef.current ||
+          document.body.style.overflow === "hidden" ||
+          performance.now() < stepCooldownUntilRef.current
+        ) {
+          return;
+        }
+        const liveP = getLiveProgress();
+        if (liveP < SWEEP_START - 0.01 || liveP > SWEEP_END + 0.01) {
+          return;
+        }
+        const rawFloat = seg(liveP, SWEEP_START, SWEEP_END) * LAST_INDEX;
+        const targetIdx = clamp(Math.round(rawFloat), 0, LAST_INDEX);
+        if (Math.abs(rawFloat - targetIdx) > 0.04) {
+          scrollToCard(targetIdx);
+        }
+      }, 240);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        preloaderActiveRef.current ||
+        document.body.style.overflow === "hidden"
+      ) {
+        return;
+      }
+      const activeTag = document.activeElement?.tagName;
+      if (
+        activeTag === "INPUT" ||
+        activeTag === "TEXTAREA" ||
+        activeTag === "SELECT"
+      ) {
+        return;
+      }
+      const liveP = getLiveProgress();
+      if (liveP < SWEEP_START - 0.02 || liveP > SWEEP_END + 0.02) {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        scrollToCard(activeIdxRef.current + 1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        scrollToCard(activeIdxRef.current - 1);
+      }
+    };
+
+    window.addEventListener("wheel", handleWheel, {
+      passive: false,
+      capture: true,
+    });
+    window.addEventListener("scroll", handleScrollIdle, { passive: true });
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      if (idleSnapTimer !== null) {
+        window.clearTimeout(idleSnapTimer);
+      }
+      window.removeEventListener("wheel", handleWheel, { capture: true });
+      window.removeEventListener("scroll", handleScrollIdle);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [prefersReduced, scrollToCard]);
 
   const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
@@ -1394,7 +1588,7 @@ export default function EditorialStage({
     <section
       id="story"
       ref={storyRef}
-      className="relative h-[520vh] w-full bg-[#FFFFFF] max-lg:h-[450vh]"
+      className="relative h-[580vh] w-full bg-[#FFFFFF] max-lg:h-[490vh]"
     >
       <div
         onTouchStart={handleTouchStart}
@@ -1578,18 +1772,6 @@ export default function EditorialStage({
           </div>
         </div>
 
-        {/* Centered "/" Hairline Indicator Above Active Filmstrip Frame (Image 2) */}
-        <div
-          ref={gallerySlashRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 z-[20] flex justify-center will-change-[opacity,transform]"
-          style={{ opacity: 0 }}
-        >
-          <span className="font-serif text-[20px] font-normal leading-none text-[#1D1D1F]">
-            /
-          </span>
-        </div>
-
         {/* Shared 6 Orbit Frames + Circular-Flanked 16:9 Horizontal Filmstrip */}
         {VISUAL_SLOTS.map((slot, s) => {
           const projectIdx = wrapIndex(slot);
@@ -1664,18 +1846,9 @@ export default function EditorialStage({
           </p>
 
           <div className="mt-3 overflow-hidden pb-0.5">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeProject.id}
-                initial={{ y: "75%", opacity: 0 }}
-                animate={{ y: "0%", opacity: 1 }}
-                exit={{ y: "-75%", opacity: 0 }}
-                transition={{ duration: 0.36, ease: SWAP_EASE }}
-                className="font-serif text-[clamp(2rem,4vw,3.5rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1D1F]"
-              >
-                {activeProject.title}
-              </motion.div>
-            </AnimatePresence>
+            <div className="font-serif text-[clamp(2rem,4vw,3.5rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1D1F]">
+              {activeProject.title}
+            </div>
           </div>
 
           <div className="mt-2 flex items-center justify-center gap-4">

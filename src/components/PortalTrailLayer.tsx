@@ -29,21 +29,21 @@ const AMBIENT_POINTS: readonly [number, number][] = [
 ];
 
 const DESKTOP_SIZES: readonly [number, number][] = [
-  [260, 160],
-  [200, 230],
-  [280, 170],
-  [210, 210],
-  [250, 155],
-  [220, 240],
+  [288, 162],
+  [256, 144],
+  [320, 180],
+  [272, 153],
+  [304, 171],
+  [240, 135],
 ];
 
 const MOBILE_SIZES: readonly [number, number][] = [
-  [136, 86],
-  [114, 130],
-  [146, 92],
-  [112, 112],
-  [132, 82],
-  [116, 126],
+  [160, 90],
+  [144, 81],
+  [176, 99],
+  [152, 86],
+  [168, 95],
+  [136, 77],
 ];
 
 interface TrailPlate {
@@ -334,7 +334,7 @@ export default function PortalTrailLayer({
                 transition: { duration: 0.45, ease: EASE_OUT_APPLE },
               }}
               transition={{ duration: 0.35, ease: EASE_OUT_APPLE }}
-              className="absolute overflow-hidden rounded-[2px] border border-[#2C2C2E]/60 will-change-transform"
+              className="absolute overflow-hidden rounded-[6px] border border-[#2C2C2E]/60 will-change-transform"
               style={{
                 left: `${plate.left}px`,
                 top: `${plate.top}px`,
