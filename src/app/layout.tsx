@@ -39,8 +39,16 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${instrumentSerif.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem("serif_rule_preloader_seen")==="1"||window.matchMedia("(prefers-reduced-motion: reduce)").matches){document.documentElement.setAttribute("data-preloader-seen","1");}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="bg-[#FFFFFF] font-sans text-[#1D1D1F] antialiased">
         <svg
           aria-hidden="true"

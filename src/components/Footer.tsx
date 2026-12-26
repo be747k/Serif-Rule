@@ -1,33 +1,16 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { INQUIRY_FOCUS_OPTIONS, SITE_CONTACT } from "@/data/projects";
 import FooterTrailStage from "@/components/FooterTrailStage";
+import SectionReveal from "@/components/SectionReveal";
 
-function MumbaiClock() {
-  const [time, setTime] = useState("");
-
-  useEffect(() => {
-    const formatter = new Intl.DateTimeFormat("en-IN", {
-      timeZone: SITE_CONTACT.timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    });
-    const tick = () => setTime(formatter.format(new Date()).toUpperCase());
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  return (
-    <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#86868B]">
-      {time ? `${SITE_CONTACT.location} / ${time} IST` : `${SITE_CONTACT.location} / IST`}
-    </span>
-  );
-}
+const SOCIAL_LABELS: Record<string, string> = {
+  IG: "Instagram",
+  LI: "LinkedIn",
+  GH: "GitHub",
+};
 
 export default function Footer() {
   const [name, setName] = useState("");
@@ -76,6 +59,7 @@ export default function Footer() {
       data-theme="dark"
       className="w-full overflow-x-clip border-t border-[#2C2C2E] bg-[#000000] text-[#FFFFFF]"
     >
+      <SectionReveal>
       <div className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 sm:py-24 lg:px-12 lg:py-28">
         <div
           className={`grid grid-cols-1 lg:grid-cols-12 lg:gap-12 ${
@@ -85,10 +69,7 @@ export default function Footer() {
           {/* Left Column */}
           <div className="flex flex-col justify-between lg:col-span-5">
             <div>
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                CONTACT
-              </span>
-              <h2 className="mt-3 font-serif text-[clamp(2.4rem,10vw,3.1rem)] font-normal leading-[0.95] tracking-[-0.025em] text-[#FFFFFF] sm:mt-4 sm:text-[clamp(3.2rem,5.8vw,5rem)]">
+              <h2 className="font-serif text-[clamp(2.4rem,10vw,3.1rem)] font-normal leading-[0.95] tracking-[-0.025em] text-[#FFFFFF] sm:text-[clamp(3.2rem,5.8vw,5rem)]">
                 Let&apos;s talk.
               </h2>
               <p className="mt-3 max-w-[38ch] font-sans text-[14.5px] leading-[1.55] tracking-[-0.015em] text-[#86868B] sm:mt-4 sm:text-[15px] sm:leading-[1.6]">
@@ -125,23 +106,27 @@ export default function Footer() {
               </div>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#2C2C2E] pt-4 sm:mt-10 sm:flex-col sm:items-start sm:justify-start sm:pt-6">
-              <MumbaiClock />
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center gap-4 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#FFFFFF]">
-                  {SITE_CONTACT.socials.map((s) => (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#2C2C2E] pt-4 text-[13px] text-[#A1A1A6] sm:mt-10 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:pt-6">
+              <span>Mumbai, India</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {SITE_CONTACT.socials.map((s, idx) => (
+                  <span key={s.label} className="inline-flex items-center gap-2">
                     <a
-                      key={s.label}
                       href={s.href}
                       target="_blank"
                       rel="noreferrer"
                       data-cursor="link"
-                      className="transition-colors duration-200 hover:text-[#0071E3]"
+                      className="text-[#A1A1A6] transition-colors duration-200 hover:text-[#FFFFFF]"
                     >
-                      {s.label}
+                      {SOCIAL_LABELS[s.label] ?? s.label}
                     </a>
-                  ))}
-                </div>
+                    {idx < SITE_CONTACT.socials.length - 1 && (
+                      <span aria-hidden="true" className="text-[#6E6E73]">
+                        &middot;
+                      </span>
+                    )}
+                  </span>
+                ))}
               </div>
             </div>
           </div>
@@ -159,9 +144,9 @@ export default function Footer() {
               <div className={`overflow-hidden ${mobileFormOpen ? "pt-1 md:pt-0" : ""}`}>
             {submitted ? (
               <div className="border border-[#2C2C2E] bg-[#0B0B0C] p-6 sm:p-9">
-                <span className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#34C759]">
-                  <span className="inline-block h-[5px] w-[5px] bg-[#34C759]" aria-hidden="true" />
-                  STATUS / CAPTURED
+                <span className="inline-flex items-center gap-2 font-sans text-[12px] font-medium text-[#34C759]">
+                  <span className="inline-block h-[6px] w-[6px] rounded-full bg-[#34C759]" aria-hidden="true" />
+                  Inquiry received
                 </span>
                 <h3 className="mt-4 font-serif text-[28px] font-normal text-[#FFFFFF] sm:text-[32px]">
                   Thank you, {name.trim()}.
@@ -185,7 +170,7 @@ export default function Footer() {
                   <div>
                     <label
                       htmlFor="footer-name"
-                      className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                      className="block font-sans text-[12px] font-medium text-[#A1A1A6]"
                     >
                       Name *
                     </label>
@@ -196,13 +181,13 @@ export default function Footer() {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Your name"
-                      className="mt-2 w-full rounded-none border-b border-[#2C2C2E] bg-transparent pb-2.5 font-sans text-[15px] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:pb-3"
+                      className="mt-2 w-full rounded-none border-b border-[#2C2C2E] bg-transparent pb-2.5 font-sans text-[14px] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:pb-3"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="footer-email"
-                      className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                      className="block font-sans text-[12px] font-medium text-[#A1A1A6]"
                     >
                       Email *
                     </label>
@@ -213,14 +198,14 @@ export default function Footer() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@company.com"
-                      className="mt-2 w-full rounded-none border-b border-[#2C2C2E] bg-transparent pb-2.5 font-sans text-[15px] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:pb-3"
+                      className="mt-2 w-full rounded-none border-b border-[#2C2C2E] bg-transparent pb-2.5 font-sans text-[14px] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:pb-3"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
-                    Project Focus
+                  <span className="block font-sans text-[12px] font-medium text-[#A1A1A6]">
+                    Project type
                   </span>
                   <div className="mt-2.5 flex flex-wrap gap-2 sm:mt-3">
                     {INQUIRY_FOCUS_OPTIONS.map((option) => {
@@ -232,10 +217,10 @@ export default function Footer() {
                           data-cursor="link"
                           onClick={() => toggleFocus(option)}
                           aria-pressed={active}
-                          className={`cursor-pointer rounded-[1px] border px-3 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] transition-colors duration-200 sm:px-3.5 sm:py-2 ${
+                          className={`cursor-pointer rounded-[1px] border px-3 py-1.5 font-sans text-[12.5px] font-medium transition-colors duration-200 sm:px-3.5 sm:py-2 ${
                             active
                               ? "border-[#FFFFFF] bg-[#FFFFFF] text-[#000000]"
-                              : "border-[#2C2C2E] bg-transparent text-[#86868B] hover:border-[#FFFFFF] hover:text-[#FFFFFF]"
+                              : "border-[#2C2C2E] bg-transparent text-[#A1A1A6] hover:border-[#FFFFFF] hover:text-[#FFFFFF]"
                           }`}
                         >
                           {option}
@@ -248,7 +233,7 @@ export default function Footer() {
                 <div>
                   <label
                     htmlFor="footer-brief"
-                    className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                    className="block font-sans text-[12px] font-medium text-[#A1A1A6]"
                   >
                     Brief *
                   </label>
@@ -259,14 +244,14 @@ export default function Footer() {
                     value={brief}
                     onChange={(e) => setBrief(e.target.value)}
                     placeholder="What are we building, and what timeline do you have in mind?"
-                    className="mt-2 min-h-[56px] w-full resize-none rounded-none border-b border-[#2C2C2E] bg-transparent pb-2 font-sans text-[15px] leading-[1.55] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:min-h-[82px] sm:pb-3"
+                    className="mt-2 min-h-[56px] w-full resize-none rounded-none border-b border-[#2C2C2E] bg-transparent pb-2 font-sans text-[14px] leading-[1.55] text-[#FFFFFF] placeholder:text-[#6E6E73] transition-colors duration-200 focus:border-[#0071E3] focus:outline-none sm:mt-2.5 sm:min-h-[82px] sm:pb-3"
                   />
                 </div>
 
                 {error && (
                   <p
                     role="alert"
-                    className="border-l-2 border-[#FF3B30] pl-3 font-mono text-[11px] text-[#FF3B30]"
+                    className="border-l-2 border-[#FF3B30] pl-3 font-sans text-[12.5px] text-[#FF3B30]"
                   >
                     {error}
                   </p>
@@ -281,7 +266,7 @@ export default function Footer() {
                     <span>Send Inquiry</span>
                     <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
                   </button>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
+                  <span className="font-sans text-[12px] text-[#86868B]">
                     {SITE_CONTACT.responseNote}
                   </span>
                 </div>
@@ -292,9 +277,12 @@ export default function Footer() {
           </div>
         </div>
       </div>
+      </SectionReveal>
 
       {/* Interactive Cursor-Trail Wordmark Stage */}
-      <FooterTrailStage />
+      <SectionReveal delay={60}>
+        <FooterTrailStage />
+      </SectionReveal>
     </footer>
   );
 }

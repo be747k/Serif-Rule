@@ -95,8 +95,8 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
             className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[#D2D2D7] bg-[#FFFFFF] px-6 py-8 text-[#1D1D1F] sm:px-9"
           >
         <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-5">
-          <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-            BOOK A CALL
+          <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
+            Book a call
           </span>
           <button
             type="button"
@@ -129,9 +129,9 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
 
           {submitted ? (
             <div className="mt-8 border border-[#D2D2D7] bg-[#F5F5F7] p-6">
-              <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#34C759]">
-                <span className="inline-block h-[5px] w-[5px] bg-[#34C759]" aria-hidden="true" />
-                STATUS / CAPTURED
+              <span className="inline-flex items-center gap-2 font-sans text-[12px] font-medium text-[#34C759]">
+                <span className="inline-block h-[6px] w-[6px] rounded-full bg-[#34C759]" aria-hidden="true" />
+                Inquiry received
               </span>
               <p className="mt-3 font-serif text-[26px] text-[#1D1D1F]">
                 Thank you, {name.trim()}.
@@ -154,7 +154,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
               <div>
                 <label
                   htmlFor="drawer-name"
-                  className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                  className="block font-sans text-[12px] font-medium text-[#6E6E73]"
                 >
                   Name *
                 </label>
@@ -172,7 +172,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
               <div>
                 <label
                   htmlFor="drawer-email"
-                  className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                  className="block font-sans text-[12px] font-medium text-[#6E6E73]"
                 >
                   Email *
                 </label>
@@ -188,8 +188,8 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
               </div>
 
               <div>
-                <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
-                  Focus
+                <span className="block font-sans text-[12px] font-medium text-[#6E6E73]">
+                  Project type
                 </span>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {INQUIRY_FOCUS_OPTIONS.map((option) => {
@@ -201,7 +201,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
                         data-cursor="link"
                         onClick={() => toggleFocus(option)}
                         aria-pressed={active}
-                        className={`cursor-pointer rounded-[1px] border px-3 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] transition-colors duration-200 ${
+                        className={`cursor-pointer rounded-[1px] border px-3 py-1.5 font-sans text-[12.5px] font-medium transition-colors duration-200 ${
                           active
                             ? "border-[#000000] bg-[#000000] text-[#FFFFFF]"
                             : "border-[#D2D2D7] bg-[#FFFFFF] text-[#6E6E73] hover:border-[#000000] hover:text-[#1D1D1F]"
@@ -217,7 +217,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
               <div>
                 <label
                   htmlFor="drawer-brief"
-                  className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]"
+                  className="block font-sans text-[12px] font-medium text-[#6E6E73]"
                 >
                   Brief *
                 </label>
@@ -235,7 +235,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
               {error && (
                 <p
                   role="alert"
-                  className="border-l-2 border-[#FF3B30] pl-3 font-mono text-[11px] text-[#FF3B30]"
+                  className="border-l-2 border-[#FF3B30] pl-3 font-sans text-[12.5px] text-[#FF3B30]"
                 >
                   {error}
                 </p>
@@ -253,7 +253,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
           )}
         </div>
 
-        <div className="mt-8 border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
+        <div className="mt-8 border-t border-[#D2D2D7] pt-4 font-sans text-[12px] text-[#6E6E73]">
           {SITE_CONTACT.responseNote}
         </div>
           </motion.div>

@@ -15,6 +15,7 @@ import Footer from "@/components/Footer";
 import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
 import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
+import SectionReveal from "@/components/SectionReveal";
 
 const EASE_OUT_APPLE = [0.22, 1, 0.36, 1] as const;
 
@@ -154,10 +155,10 @@ function ProjectPlate({
     size === "showcase" ? "w-10" : size === "compact" ? "w-5" : "w-7";
   const metaSize =
     size === "showcase"
-      ? "text-[10.5px]"
+      ? "text-[12px]"
       : size === "compact"
-        ? "text-[8px]"
-        : "text-[9.5px]";
+        ? "text-[12px]"
+        : "text-[12px]";
 
   return (
     <div
@@ -222,18 +223,21 @@ function ProjectPlate({
               borderColor: project.isDark ? "#3A3A3C" : "#D2D2D7",
             }}
           >
-            <div
-              className={`flex items-center justify-between gap-2 font-mono uppercase tracking-[0.12em] ${metaSize}`}
-            >
-              <span className="font-medium">{project.index}</span>
-              <span
-                style={{
-                  color: project.isDark ? "#86868B" : "#6E6E73",
-                }}
+            {size !== "compact" && (
+              <div
+                className={`flex items-center justify-between gap-2 font-mono ${metaSize}`}
               >
-                {project.shortPlatform}
-              </span>
-            </div>
+                <span className="font-medium">{project.index}</span>
+                <span
+                  className="font-sans"
+                  style={{
+                    color: project.isDark ? "#86868B" : "#6E6E73",
+                  }}
+                >
+                  {project.shortPlatform}
+                </span>
+              </div>
+            )}
 
             <div className="flex flex-1 flex-col items-center justify-center px-2 text-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1">
               <span
@@ -257,24 +261,27 @@ function ProjectPlate({
               />
             </div>
 
-            <div
-              className={`flex items-center justify-between font-mono uppercase tracking-[0.12em] ${metaSize}`}
-            >
-              <span
-                style={{
-                  color: project.isDark ? "#86868B" : "#6E6E73",
-                }}
+            {size !== "compact" && (
+              <div
+                className={`flex items-center justify-between font-sans ${metaSize}`}
               >
-                {project.year}
-              </span>
-              <span
-                style={{
-                  color: project.isDark ? "#86868B" : "#6E6E73",
-                }}
-              >
-                CASE RECORD
-              </span>
-            </div>
+                <span
+                  className="font-mono tabular-nums"
+                  style={{
+                    color: project.isDark ? "#86868B" : "#6E6E73",
+                  }}
+                >
+                  {project.year}
+                </span>
+                <span
+                  style={{
+                    color: project.isDark ? "#86868B" : "#6E6E73",
+                  }}
+                >
+                  Case study
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -369,12 +376,9 @@ function WorkPageContent() {
       <main>
         {/* Monumental Display Header + 3-Mode View Switcher (#FFFFFF) */}
         <section className="mx-auto max-w-[1440px] px-6 pb-8 pt-[124px] max-md:pb-6 max-md:pt-[96px] sm:px-10 lg:px-14">
+          <SectionReveal>
           <div className="flex items-end justify-between gap-6">
             <div>
-              <span className="mb-3 block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;
-                {String(filteredProjects.length).padStart(2, "0")} CASES
-              </span>
               <h1 className="font-sans text-[clamp(3.6rem,10.5vw,9.2rem)] font-semibold leading-[0.88] tracking-[-0.055em] text-[#1D1D1F]">
                 Work
               </h1>
@@ -426,14 +430,14 @@ function WorkPageContent() {
                     data-cursor="link"
                     aria-selected={active}
                     onClick={() => setActiveFilter(category)}
-                    className={`inline-flex cursor-pointer items-baseline gap-1.5 whitespace-nowrap border-b-2 pb-2 text-[13px] font-medium transition-colors duration-200 ${
+                    className={`inline-flex cursor-pointer items-baseline whitespace-nowrap border-b-2 pb-2 text-[13.5px] font-medium transition-colors duration-200 ${
                       active
                         ? "border-[#1D1D1F] text-[#1D1D1F]"
                         : "border-transparent text-[#6E6E73] hover:text-[#1D1D1F]"
                     }`}
                   >
                     <span>{category}</span>
-                    <span className="font-mono text-[10px] tracking-[0.08em] text-[#86868B]">
+                    <span className="ml-1.5 font-mono text-[12px] text-[#86868B]">
                       {count}
                     </span>
                   </button>
@@ -444,11 +448,12 @@ function WorkPageContent() {
             <TransitionLink
               href="/process"
               data-cursor="link"
-              className="hidden shrink-0 whitespace-nowrap pb-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6E73] transition-colors duration-200 hover:text-[#0071E3] sm:inline-flex"
+              className="hidden shrink-0 whitespace-nowrap pb-2 font-sans text-[13px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#0071E3] sm:inline-flex"
             >
               See how we build &rarr;
             </TransitionLink>
           </div>
+          </SectionReveal>
         </section>
 
         {/* Archive Content (List / Grid / Showcase) */}
@@ -471,9 +476,12 @@ function WorkPageContent() {
                 className="relative pb-20 max-md:pb-14"
               >
                 <div>
-                  {filteredProjects.map((project) => (
-                    <div
+                  {filteredProjects.map((project, idx) => (
+                    <SectionReveal
                       key={project.id}
+                      delay={Math.min(idx * 40, 160)}
+                    >
+                    <div
                       onPointerEnter={() => setHoveredProjectId(project.id)}
                       onPointerLeave={() => {
                         setHoveredProjectId((prev) =>
@@ -487,25 +495,23 @@ function WorkPageContent() {
                         onClick={() => setHoveredProjectId(null)}
                         className="group flex w-full cursor-pointer items-baseline justify-between gap-6 border-t border-[#D2D2D7] px-1 py-6 text-left transition-colors duration-200 hover:bg-[#F5F5F7]/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3] sm:px-2 sm:py-8"
                       >
-                        <div className="flex min-w-0 items-baseline gap-4 sm:gap-6">
-                          <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] text-[#86868B]">
-                            {project.index}
-                          </span>
+                        <div className="flex min-w-0 items-baseline">
                           <span className="truncate font-sans text-[clamp(1.75rem,4.2vw,3.6rem)] font-normal leading-[1.06] tracking-[-0.035em] text-[#1D1D1F] transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1.5 group-hover:text-[#0071E3]">
                             {project.title}
                           </span>
                         </div>
 
                         <div className="flex shrink-0 items-baseline gap-6 text-right">
-                          <span className="hidden font-sans text-[13.5px] text-[#86868B] transition-colors duration-200 group-hover:text-[#1D1D1F] sm:inline sm:text-[15px]">
+                          <span className="hidden font-sans text-[13.5px] text-[#6E6E73] transition-colors duration-200 group-hover:text-[#1D1D1F] sm:inline sm:text-[14px]">
                             {project.role}
                           </span>
-                          <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
-                            {project.shortPlatform} &middot; {project.year}
+                          <span className="whitespace-nowrap font-sans text-[13px] tabular-nums text-[#86868B]">
+                            {project.year}
                           </span>
                         </div>
                       </TransitionLink>
                     </div>
+                    </SectionReveal>
                   ))}
                   {filteredProjects.length > 0 && (
                     <div className="border-t border-[#D2D2D7]" />
@@ -553,8 +559,8 @@ function WorkPageContent() {
                 className="grid grid-cols-1 gap-x-6 gap-y-10 pb-20 pt-8 max-md:pb-14 sm:grid-cols-2 lg:grid-cols-3"
               >
                 {filteredProjects.map((project, idx) => (
+                  <SectionReveal key={project.id} delay={(idx % 2) * 70}>
                   <TransitionLink
-                    key={project.id}
                     href={`/work/${project.slug}`}
                     data-cursor="open"
                     className="group block w-full cursor-pointer text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3]"
@@ -574,6 +580,7 @@ function WorkPageContent() {
                       </p>
                     </div>
                   </TransitionLink>
+                  </SectionReveal>
                 ))}
               </motion.div>
             )}
@@ -591,8 +598,8 @@ function WorkPageContent() {
                 className="space-y-14 pb-20 pt-8 max-md:pb-14 sm:space-y-20"
               >
                 {filteredProjects.map((project, idx) => (
+                  <SectionReveal key={project.id}>
                   <TransitionLink
-                    key={project.id}
                     href={`/work/${project.slug}`}
                     data-cursor="open"
                     className="group grid w-full cursor-pointer grid-cols-1 items-end gap-6 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0071E3] lg:grid-cols-12 lg:gap-10"
@@ -607,9 +614,8 @@ function WorkPageContent() {
                     </div>
 
                     <div className="flex flex-col justify-end lg:col-span-4 lg:pb-1">
-                      <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                        {project.index} / {project.platform.toUpperCase()} &middot;{" "}
-                        {project.year}
+                      <span className="font-sans text-[13px] text-[#6E6E73]">
+                        {project.platform} &middot; {project.year}
                       </span>
                       <h2 className="mt-2.5 font-sans text-[clamp(1.9rem,3.4vw,3.1rem)] font-medium leading-[1.04] tracking-[-0.035em] text-[#1D1D1F] transition-colors duration-200 group-hover:text-[#0071E3]">
                         {project.title}
@@ -621,15 +627,16 @@ function WorkPageContent() {
                         {project.synopsis}
                       </p>
                       <div className="mt-5 flex items-center justify-between gap-4 border-t border-[#D2D2D7] pt-3.5">
-                        <span className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#86868B]">
-                          {project.shortDeliverables}
+                        <span className="font-sans text-[12px] text-[#86868B]">
+                          {project.workCategory}
                         </span>
-                        <span className="shrink-0 whitespace-nowrap text-[12.5px] font-medium text-[#1D1D1F] transition-transform duration-200 group-hover:translate-x-0.5">
+                        <span className="shrink-0 whitespace-nowrap text-[13px] font-medium text-[#1D1D1F] transition-transform duration-200 group-hover:translate-x-0.5">
                           View case &rarr;
                         </span>
                       </div>
                     </div>
                   </TransitionLink>
+                  </SectionReveal>
                 ))}
               </motion.div>
             )}
@@ -638,12 +645,10 @@ function WorkPageContent() {
 
         {/* Bridge to Process Band (#F5F5F7) */}
         <section className="w-full border-y border-[#D2D2D7] bg-[#F5F5F7]">
+          <SectionReveal>
           <div className="mx-auto flex max-w-[1440px] flex-col justify-between gap-8 px-6 py-20 max-md:py-14 sm:px-10 lg:flex-row lg:items-end lg:px-14">
             <div className="max-w-xl">
-              <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                NEXT&nbsp;&nbsp;/&nbsp;&nbsp;THE METHOD
-              </span>
-              <h2 className="mt-3 font-sans text-[clamp(1.85rem,3.4vw,2.8rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-[#1D1D1F]">
+              <h2 className="font-sans text-[clamp(1.85rem,3.4vw,2.8rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-[#1D1D1F]">
                 Want to see how every build runs?
               </h2>
               <p className="mt-3 text-[15px] leading-[1.6] text-[#6E6E73]">
@@ -671,6 +676,7 @@ function WorkPageContent() {
               </button>
             </div>
           </div>
+          </SectionReveal>
         </section>
       </main>
 

@@ -118,6 +118,7 @@ export default function Navbar({
   return (
     <>
       <header
+        data-preloader-nav={hiddenForPreloader ? "true" : undefined}
         className={`fixed inset-x-0 top-0 z-50 h-[72px] border-b backdrop-blur-md transition-[background-color,border-color,color,opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:h-[64px] ${
           darkMode
             ? "border-[#2C2C2E] bg-[#000000]/85 text-[#FFFFFF]"
@@ -153,9 +154,6 @@ export default function Navbar({
               </span>{" "}
               RULE
             </TransitionLink>
-            <span className="hidden font-mono text-[9px] uppercase leading-none tracking-[0.14em] text-[#86868B] sm:inline">
-              EST. 2026
-            </span>
           </div>
 
           <nav
@@ -321,8 +319,8 @@ export default function Navbar({
 
               {/* Drawer Header */}
               <div className="flex h-[64px] shrink-0 items-center justify-between border-b border-[#2C2C2E] px-6">
-                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#86868B]">
-                  MENU
+                <span className="font-sans text-[12px] font-medium text-[#A1A1A6]">
+                  Menu
                 </span>
                 <button
                   type="button"
@@ -356,7 +354,7 @@ export default function Navbar({
                           )}
                           <span>{item.label}</span>
                         </span>
-                        <span className="font-mono text-[10.5px] tracking-[0.12em] text-[#86868B]">
+                        <span className="font-mono text-[12px] text-[#86868B]">
                           0{idx + 1}
                         </span>
                       </>
@@ -430,8 +428,8 @@ export default function Navbar({
                 >
                   Book a call
                 </button>
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
-                  MUMBAI, IN
+                <span className="font-sans text-[12px] text-[#A1A1A6]">
+                  Mumbai, India
                 </span>
               </div>
             </motion.nav>

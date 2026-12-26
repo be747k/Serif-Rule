@@ -42,9 +42,9 @@ const MANIFESTO_WORDS: ManifestoWord[] = [
 ];
 
 const CAPABILITIES = [
-  { index: "01", label: "SHOPIFY OS 2.0" },
-  { index: "02", label: "NEXT.JS & VERCEL" },
-  { index: "03", label: "BRAND DIRECTION" },
+  { index: "01", label: "Shopify OS 2.0" },
+  { index: "02", label: "Next.js & Vercel" },
+  { index: "03", label: "Brand Direction" },
 ] as const;
 
 function clamp(v: number, min = 0, max = 1): number {
@@ -164,11 +164,11 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
       >
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-12">
           <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-4">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-              MANIFESTO
+            <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
+              Manifesto
             </span>
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[10.5px] tabular-nums tracking-[0.12em] text-[#86868B]">
+              <span className="font-mono text-[12px] tabular-nums text-[#6E6E73]">
                 100%
               </span>
               <span className="block h-[1.5px] w-[64px] bg-[#D2D2D7]">
@@ -204,10 +204,12 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
             {CAPABILITIES.map((cap) => (
               <div
                 key={cap.index}
-                className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#1D1D1F]"
+                className="flex items-center gap-2.5 text-[13px] font-medium text-[#1D1D1F]"
               >
-                <span className="text-[#86868B]">{cap.index}</span>
-                <span>{cap.label}</span>
+                <span className="font-mono text-[12px] font-normal text-[#86868B]">
+                  {cap.index}
+                </span>
+                <span className="font-sans">{cap.label}</span>
               </div>
             ))}
           </div>
@@ -225,13 +227,13 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
       <div className="sticky top-0 flex h-[100svh] w-full flex-col justify-between overflow-hidden px-6 pb-10 pt-[96px] max-md:justify-start max-md:pb-7 max-md:pt-[80px] sm:px-10 lg:px-16">
         {/* Top Header Strip */}
         <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-4">
-          <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-            MANIFESTO
+          <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
+            Manifesto
           </span>
           <div className="flex items-center gap-3">
             <span
               ref={pctRef}
-              className="font-mono text-[10.5px] tabular-nums tracking-[0.12em] text-[#86868B]"
+              className="font-mono text-[12px] tabular-nums text-[#6E6E73]"
             >
               00%
             </span>
@@ -291,11 +293,13 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
                 capRefs.current[k] = el;
               }}
               data-manifesto-cap={cap.index}
-              className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#1D1D1F]"
+              className="flex items-center gap-2.5 text-[13px] font-medium text-[#1D1D1F]"
               style={{ opacity: 0.25 }}
             >
-              <span className="text-[#86868B]">{cap.index}</span>
-              <span>{cap.label}</span>
+              <span className="font-mono text-[12px] font-normal text-[#86868B]">
+                {cap.index}
+              </span>
+              <span className="font-sans">{cap.label}</span>
             </div>
           ))}
         </div>

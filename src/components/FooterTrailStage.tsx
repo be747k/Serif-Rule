@@ -70,22 +70,10 @@ function TrailPlateContent({ project }: { project: Project }) {
 
   return (
     <div className="flex h-full w-full bg-[#F5F5F7] p-2 text-[#1D1D1F]">
-      <div className="flex h-full w-full flex-col justify-between border border-[#D2D2D7] p-2.5">
-        <div className="flex items-center justify-between gap-2 font-mono text-[8.5px] uppercase tracking-[0.12em]">
-          <span className="font-medium text-[#1D1D1F]">{project.index}</span>
-          <span className="text-[#6E6E73]">{project.shortPlatform}</span>
-        </div>
-
-        <div className="flex flex-1 items-center justify-center px-1 text-center">
-          <span className="font-serif text-[clamp(1.1rem,2vw,1.65rem)] font-normal leading-[1] tracking-[-0.02em] text-[#1D1D1F]">
-            {project.title}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.1em] text-[#6E6E73]">
-          <span>{project.year}</span>
-          <span>ARCHIVE</span>
-        </div>
+      <div className="flex h-full w-full flex-col justify-center border border-[#D2D2D7] p-3 text-center">
+        <span className="font-serif text-[clamp(1.1rem,2vw,1.65rem)] font-normal leading-[1] tracking-[-0.02em] text-[#1D1D1F]">
+          {project.title}
+        </span>
       </div>
     </div>
   );
@@ -352,26 +340,18 @@ export default function FooterTrailStage() {
         </span>
       </div>
 
-      {/* Minimal Micro-Chrome Layer (z-30) */}
-      <div className="pointer-events-none absolute inset-0 z-30 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B] sm:text-[10px]">
-        <span className="absolute left-4 top-3.5 sm:hidden">
-          ARCHIVE&nbsp;&nbsp;/&nbsp;&nbsp;LIVE
-        </span>
-        <span className="absolute left-6 top-5 hidden sm:left-10 sm:block lg:left-14">
-          SELECTED ARCHIVE&nbsp;&nbsp;/&nbsp;&nbsp;INTERACTIVE
-        </span>
-
+      {/* Minimal Interaction Hint & Copyright Layer (z-30) */}
+      <div className="pointer-events-none absolute inset-0 z-30 font-sans text-[12px] text-[#6E6E73]">
         <span className="absolute right-4 top-3.5 sm:right-10 sm:top-5 md:hidden">
-          TAP OR DRAG
+          Tap to reveal
         </span>
         <span className="absolute right-6 top-5 hidden sm:right-10 md:block lg:right-14">
-          MOVE CURSOR TO REVEAL
+          Move cursor to reveal
         </span>
 
-        <div className="absolute inset-x-4 bottom-3.5 flex items-center justify-between sm:inset-x-10 sm:bottom-5 lg:inset-x-14">
-          <span>&copy; 2026 SERIF &amp; RULE</span>
-          <span>MUMBAI, IN</span>
-        </div>
+        <span className="absolute bottom-3.5 left-4 sm:bottom-5 sm:left-10 lg:left-14">
+          &copy; 2026 SERIF &amp; RULE
+        </span>
       </div>
     </div>
   );

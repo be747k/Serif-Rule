@@ -71,8 +71,14 @@ Loaded via `next/font/google` in `src/app/layout.tsx` and bound on `<html>`:
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-inter), "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
   ```
   *Note:* Export `Inter` as `--font-inter` (never `--font-sans`) so `@theme inline` never self-references.
-* **Metadata, Indices & Technical Tags (`--font-jetbrains-mono` → `font-mono`):** `JetBrains_Mono` (`400`, `500`). Used uppercase with `0.08em`–`0.16em` tracking, `tabular-nums` for percentages.
+* **Numeric Indices & Live Counters (`--font-jetbrains-mono` → `font-mono`):** `JetBrains_Mono` (`400`, `500`). Strictly reserved for numeric indices, years, and live counters at `12px+` with `tabular-nums`, never for long uppercase sentences or form labels.
 * **Rendering:** `-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;` on `html, body`.
+
+**Typography Restraint & Anti-Clutter Policy:**
+* **Minimum font size (`12px`):** Never use font sizes below `12px` (`text-[8px]` through `text-[11px]`) for rendered UI text. Use `14px` to `16px` for body copy and `12px` to `13px` for secondary metadata, form labels, captions, and breadcrumbs.
+* **Readable UI labels:** Set functional labels (form fields, project metadata, filter tabs, breadcrumbs, copyright) in `12px` to `13px` `Inter` (`font-sans`, sentence or title case, normal tracking) using `#6E6E73` on light surfaces and `#A1A1A6` on dark surfaces.
+* **Zero redundant eyebrows:** Never place a small uppercase eyebrow above a headline that already makes the section clear (for example, no eyebrow above `Work`, `Let's talk.`, `Want to see how every build runs?`, or the homepage hero headline).
+* **Reserved monospace:** Use `JetBrains Mono` strictly for numeric indices (`01` to `06`), years (`2026`), and live counters (`01/06`, `00%` to `100%`) at `12px` or larger.
 
 **Responsive Hero Typography (`src/app/globals.css`):**
 * Desktop default: `.hero-block-pos` `top: clamp(78px, 10svh, 118px)`; `.hero-headline-size` `font-size: clamp(2.6rem, 5.4vw, 4.9rem); line-height: 1.06;`

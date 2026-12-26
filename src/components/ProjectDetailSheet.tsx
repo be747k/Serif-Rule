@@ -329,12 +329,13 @@ export default function ProjectDetailSheet({
       {project.fullImage || project.image ? (
         <div className="relative order-1 flex h-[48svh] min-h-0 w-full shrink-0 items-center justify-center border-b border-[#D2D2D7] bg-[#F5F5F7] px-5 pb-6 pt-16 md:order-2 md:h-full md:border-b-0 md:border-l md:px-8 md:pb-8 md:pt-[76px] lg:px-10">
           <div className="flex h-full min-h-0 w-full max-w-[740px] flex-col overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF] shadow-[0_24px_60px_rgba(0,0,0,0.08)]">
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#D2D2D7] bg-[#FFFFFF] px-3.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#D2D2D7] bg-[#FFFFFF] px-3.5 font-sans text-[12px] text-[#6E6E73]">
               <span>
-                {project.index} / {project.shortPlatform}
+                <span className="font-mono text-[#1D1D1F]">{project.index}</span>{" "}
+                / {project.shortPlatform}
               </span>
               <span>
-                {project.fullImage ? "HOVER OR SCROLL PREVIEW" : "16:9 PREVIEW"}
+                {project.fullImage ? "Hover or scroll preview" : "Preview"}
               </span>
             </div>
 
@@ -576,10 +577,12 @@ export default function ProjectDetailSheet({
 
       {/* Left on Desktop / Bottom on Mobile */}
       <div className="order-2 flex flex-1 flex-col justify-between px-5 py-8 sm:px-8 md:order-1 md:h-full md:overflow-y-auto md:px-12 md:py-10 lg:px-16 lg:py-14">
-        <div className="hidden items-center gap-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B] md:flex">
-          <span className="text-[#1D1D1F]">SERIF &amp; RULE</span>
-          <span>/</span>
-          <span>CASE RECORD {project.index} OF 06</span>
+        <div className="hidden items-center gap-2 font-sans text-[12px] text-[#6E6E73] md:flex">
+          <span className="font-medium text-[#1D1D1F]">SERIF &amp; RULE</span>
+          <span aria-hidden="true">/</span>
+          <span>
+            Case <span className="font-mono">{project.index}</span> of 06
+          </span>
         </div>
 
         <div className="my-auto py-4 md:py-10">
@@ -588,9 +591,13 @@ export default function ProjectDetailSheet({
               ref={(el) => {
                 maskLineRefs.current[0] = el;
               }}
-              className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6E73]"
+              className="font-sans text-[13px] text-[#6E6E73]"
             >
-              {project.index} / {project.sub}
+              <span className="font-mono text-[#0071E3]">{project.index}</span>
+              <span aria-hidden="true" className="mx-2 text-[#D2D2D7]">
+                /
+              </span>
+              {project.workCategory}
             </div>
           </div>
 
@@ -617,26 +624,26 @@ export default function ProjectDetailSheet({
               className="grid grid-cols-1 gap-px border border-[#D2D2D7] bg-[#D2D2D7] sm:grid-cols-3"
             >
               <div className="bg-[#F5F5F7] p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                  YEAR
+                <span className="block font-sans text-[12px] font-medium text-[#86868B]">
+                  Year
                 </span>
-                <span className="mt-1 block font-mono text-[12px] text-[#1D1D1F]">
+                <span className="mt-1 block font-mono text-[13px] tabular-nums text-[#1D1D1F]">
                   {project.year}
                 </span>
               </div>
               <div className="bg-[#F5F5F7] p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                  PLATFORM
+                <span className="block font-sans text-[12px] font-medium text-[#86868B]">
+                  Platform
                 </span>
-                <span className="mt-1 block font-mono text-[12px] text-[#1D1D1F]">
+                <span className="mt-1 block font-sans text-[13px] text-[#1D1D1F]">
                   {project.platform}
                 </span>
               </div>
               <div className="bg-[#F5F5F7] p-3.5">
-                <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                  ROLE
+                <span className="block font-sans text-[12px] font-medium text-[#86868B]">
+                  Role
                 </span>
-                <span className="mt-1 block font-sans text-[12.5px] text-[#1D1D1F]">
+                <span className="mt-1 block font-sans text-[13px] text-[#1D1D1F]">
                   {project.role}
                 </span>
               </div>
@@ -661,8 +668,8 @@ export default function ProjectDetailSheet({
                 maskLineRefs.current[4] = el;
               }}
             >
-              <span className="mb-2.5 block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                DELIVERABLES
+              <span className="mb-2.5 block font-sans text-[12px] font-medium text-[#86868B]">
+                Deliverables
               </span>
               <ul className="divide-y divide-[#D2D2D7] border-y border-[#D2D2D7]">
                 {project.deliverables.map((item, idx) => (
@@ -670,7 +677,7 @@ export default function ProjectDetailSheet({
                     key={item}
                     className="flex items-center gap-3 py-2.5 font-sans text-[13.5px] text-[#1D1D1F]"
                   >
-                    <span className="font-mono text-[10px] text-[#86868B]">
+                    <span className="font-mono text-[12px] text-[#86868B]">
                       0{idx + 1}
                     </span>
                     <span>{item}</span>
@@ -731,8 +738,8 @@ export default function ProjectDetailSheet({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
-          <span>MONOCHROME ARCHIVE</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D2D2D7] pt-4 font-sans text-[12px] text-[#6E6E73]">
+          <span>Serif &amp; Rule</span>
           {pathname === "/work" ? (
             <TransitionLink
               href="/process"

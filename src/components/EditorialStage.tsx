@@ -72,7 +72,33 @@ const PORTAL_END = 0.9;
 const PROJECT_COUNT = PROJECTS.length;
 const LAST_INDEX = PROJECT_COUNT - 1;
 
+export const PRELOADER_STORAGE_KEY = "serif_rule_preloader_seen";
+
 let hasPlayedPreloader = false;
+let startedPreloaderThisLoad = false;
+
+export function isPreloaderInFlight(): boolean {
+  return startedPreloaderThisLoad;
+}
+
+export function hasSeenPreloaderStorage(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(PRELOADER_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markPreloaderSeenInStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PRELOADER_STORAGE_KEY, "1");
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
 export function shouldRunInitialPreloader(): boolean {
   return !hasPlayedPreloader;
 }
@@ -462,9 +488,21 @@ function PersistentHeroBadge({
   );
 }
 
-function FilmstripPlate({ project }: { project: Project }) {
+function FilmstripPlate({
+  project,
+  isPreloader = false,
+}: {
+  project: Project;
+  isPreloader?: boolean;
+}) {
   return (
-    <div className="relative aspect-video h-full w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#F5F5F7] transition-colors duration-200 group-hover:border-[#0071E3]">
+    <div
+      className={`relative aspect-video h-full w-full overflow-hidden rounded-[6px] border transition-colors duration-300 ${
+        isPreloader
+          ? "border-transparent bg-[#000000]"
+          : "border-[#D2D2D7] bg-[#F5F5F7] group-hover:border-[#0071E3]"
+      }`}
+    >
       {project.image ? (
         <img
           src={project.image}
@@ -473,26 +511,41 @@ function FilmstripPlate({ project }: { project: Project }) {
           className="h-full w-full object-cover object-top"
         />
       ) : (
-        <div className="relative h-full w-full bg-[#1D1D1F] p-2.5 text-[#FFFFFF] sm:p-3.5">
-          <div className="flex h-full w-full flex-col justify-between border border-[#3A3A3C] p-2.5 sm:p-3.5">
-            <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.12em] max-sm:text-[8px]">
-              <span className="font-medium text-[#FFFFFF]">
-                {project.index}
+        <div
+          className={`relative h-full w-full p-2.5 text-[#FFFFFF] transition-colors duration-300 sm:p-3.5 ${
+            isPreloader ? "bg-[#141416]" : "bg-[#1D1D1F]"
+          }`}
+        >
+          <div
+            className={`flex h-full w-full flex-col justify-between border p-2.5 transition-colors duration-300 sm:p-3.5 ${
+              isPreloader ? "border-transparent" : "border-[#3A3A3C]"
+            }`}
+          >
+            <div className="flex items-center justify-end gap-2 font-mono text-[12px]">
+              <span className="font-sans text-[#86868B]">
+                {project.shortPlatform}
               </span>
-              <span className="text-[#86868B]">{project.shortPlatform}</span>
             </div>
 
             <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
-              <span className="mb-2 block h-px w-7 bg-[#3A3A3C]" />
+              <span
+                className={`mb-2 block h-px w-7 transition-colors duration-300 ${
+                  isPreloader ? "bg-transparent" : "bg-[#3A3A3C]"
+                }`}
+              />
               <span className="font-serif text-[clamp(1.35rem,2.3vw,2.15rem)] font-normal leading-[1] tracking-[-0.02em] text-[#FFFFFF]">
                 {project.title}
               </span>
-              <span className="mt-2 block h-px w-7 bg-[#3A3A3C]" />
+              <span
+                className={`mt-2 block h-px w-7 transition-colors duration-300 ${
+                  isPreloader ? "bg-transparent" : "bg-[#3A3A3C]"
+                }`}
+              />
             </div>
 
-            <div className="flex items-center justify-between font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#86868B] max-sm:text-[7.5px]">
-              <span>{project.year}</span>
-              <span>CASE RECORD</span>
+            <div className="flex items-center justify-between font-sans text-[12px] text-[#86868B]">
+              <span className="font-mono tabular-nums">{project.year}</span>
+              <span>Case study</span>
             </div>
           </div>
         </div>
@@ -562,6 +615,15 @@ export default function EditorialStage({
     onPreloaderChangeRef.current = onPreloaderStateChange;
   }, [onPreloaderStateChange]);
 
+  useIsomorphicLayoutEffect(() => {
+    if (!startedPreloaderThisLoad && hasSeenPreloaderStorage()) {
+      hasPlayedPreloader = true;
+      preloaderActiveRef.current = false;
+      setPreloaderActive(false);
+      onPreloaderChangeRef.current?.({ active: false, navReady: true });
+    }
+  }, []);
+
   const scrollToCard = useCallback(
     (index: number) => {
       const clampedIdx = clamp(index, 0, LAST_INDEX);
@@ -579,6 +641,8 @@ export default function EditorialStage({
   useEffect(() => {
     if (prefersReduced) {
       hasPlayedPreloader = true;
+      markPreloaderSeenInStorage();
+      document.documentElement.setAttribute("data-preloader-seen", "1");
       preloaderActiveRef.current = false;
       setPreloaderActive(false);
       setHeroStateIdx(0);
@@ -653,7 +717,11 @@ export default function EditorialStage({
     const initRawP = clamp((sy - initStoryTop) / initSpan, 0, 1);
 
     const skipPreloader =
-      hasPlayedPreloader || initRawP > 0.02 || Boolean(window.location.hash);
+      !startedPreloaderThisLoad &&
+      (hasPlayedPreloader ||
+        hasSeenPreloaderStorage() ||
+        initRawP > 0.02 ||
+        Boolean(window.location.hash));
 
     let preloaderDone = skipPreloader;
     let phase: "loading" | "handoff" | "done" = skipPreloader
@@ -673,10 +741,15 @@ export default function EditorialStage({
 
     if (skipPreloader) {
       hasPlayedPreloader = true;
+      startedPreloaderThisLoad = false;
+      markPreloaderSeenInStorage();
+      document.documentElement.setAttribute("data-preloader-seen", "1");
       preloaderActiveRef.current = false;
       setPreloaderActive(false);
       onPreloaderChangeRef.current?.({ active: false, navReady: true });
     } else {
+      startedPreloaderThisLoad = true;
+      markPreloaderSeenInStorage();
       preloaderActiveRef.current = true;
       setPreloaderActive(true);
       onPreloaderChangeRef.current?.({ active: true, navReady: false });
@@ -792,7 +865,10 @@ export default function EditorialStage({
         if (handoffT >= 1) {
           phase = "done";
           preloaderDone = true;
+          startedPreloaderThisLoad = false;
           hasPlayedPreloader = true;
+          markPreloaderSeenInStorage();
+          document.documentElement.setAttribute("data-preloader-seen", "1");
           preloaderActiveRef.current = false;
           setPreloaderActive(false);
           onPreloaderChangeRef.current?.({ active: false, navReady: true });
@@ -867,7 +943,7 @@ export default function EditorialStage({
       }
 
       const preDriftRad =
-        phase === "loading" ? (loadP - 1) * 0.14 : (1 - hEase) * 0.0;
+        phase === "loading" ? (loadP - 1) * 0.48 : (1 - hEase) * 0.0;
 
       // Filmstrip horizontal sweep (SWEEP_START -> SWEEP_END) with silky linear tracking
       const targetFloat = seg(rawP, SWEEP_START, SWEEP_END) * LAST_INDEX;
@@ -1439,16 +1515,7 @@ export default function EditorialStage({
         >
           <div className="mx-auto max-w-[1440px]">
             <div className="mx-auto max-w-5xl text-center">
-              <span className="inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9.5px] max-sm:tracking-[0.11em]">
-                <span className="sm:hidden">
-                  MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
-                </span>
-                <span className="hidden sm:inline">
-                  MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
-                  STOREFRONTS
-                </span>
-              </span>
-              <h1 className="mt-3 font-sans text-[clamp(2.05rem,8.8vw,2.85rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.5rem,4.7vw,4.35rem)]">
+              <h1 className="font-sans text-[clamp(2.05rem,8.8vw,2.85rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.5rem,4.7vw,4.35rem)]">
                 <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
                   <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
                     We build
@@ -1498,16 +1565,16 @@ export default function EditorialStage({
             </div>
 
             <div className="mt-16 flex items-center justify-between border-b border-[#D2D2D7] pb-4">
-              <span className="flex items-baseline gap-1.5 font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
+              <span className="flex items-baseline gap-2 font-sans text-[13.5px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
                 <span>Selected Works</span>
-                <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
-                  ({totalCountLabel})
-                </sup>
+                <span className="font-mono text-[12px] font-normal text-[#86868B]">
+                  {totalCountLabel}
+                </span>
               </span>
               <TransitionLink
                 href="/work"
                 data-cursor="link"
-                className="whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F]"
+                className="whitespace-nowrap font-sans text-[13px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F]"
               >
                 Full Archive &rarr;
               </TransitionLink>
@@ -1534,8 +1601,8 @@ export default function EditorialStage({
                     <span className="font-serif text-[22px] text-[#1D1D1F] transition-colors duration-200 group-hover:text-[#0071E3]">
                       {project.title}
                     </span>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
-                      {project.index} / {project.year}
+                    <span className="font-mono text-[12px] tabular-nums text-[#86868B]">
+                      {project.year}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[12.5px] text-[#86868B]">
@@ -1561,8 +1628,8 @@ export default function EditorialStage({
             className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#2C2C2E]"
           />
 
-          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#FFFFFF]">
-            SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;MUMBAI
+          <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-4 py-1.5 font-sans text-[12px] font-medium text-[#FFFFFF]">
+            SERIF &amp; RULE
           </div>
 
           <div className="absolute left-6 top-[20svh] sm:left-[clamp(32px,5.5vw,88px)] sm:top-[clamp(112px,20svh,196px)]">
@@ -1601,6 +1668,7 @@ export default function EditorialStage({
         <div
           ref={preloaderBgRef}
           data-surface="dark"
+          data-preloader-layer="true"
           aria-hidden={!preloaderActive}
           className="absolute inset-0 z-[5] bg-[#000000] will-change-[opacity]"
           style={
@@ -1610,9 +1678,10 @@ export default function EditorialStage({
           }
         />
 
-        {/* Preloader Centered Lockup (SERIF & RULE + hairline + year, no Selected Works) */}
+        {/* Preloader Centered Lockup (SERIF & RULE + hairline, no year or index) */}
         <div
           ref={preloaderCenterRef}
+          data-preloader-layer="true"
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[15] flex flex-col items-center justify-center px-6 text-center will-change-[opacity,transform]"
           style={
@@ -1632,10 +1701,6 @@ export default function EditorialStage({
               style={{ transform: "scaleX(0)" }}
             />
           </div>
-
-          <span className="mt-5 font-mono text-[11px] leading-none tracking-[0.14em] text-[#86868B]">
-            (2026)
-          </span>
         </div>
 
         {/* Upper-Center Hero Overlay (framed by the sweeping U-arc of 6 tilted frames) */}
@@ -1646,23 +1711,15 @@ export default function EditorialStage({
         >
           <div
             ref={heroBlockRef}
+            data-preloader-hero="true"
+            data-preloader-initial={preloaderActive ? "true" : undefined}
             className="absolute inset-x-0 top-[calc(50%+32px)] mx-auto flex w-fit max-w-[92vw] flex-col items-center px-3 text-center sm:top-[clamp(108px,15.5svh,168px)] sm:px-5 will-change-[opacity,transform]"
             style={{
               opacity: initialPreloader ? 0 : 1,
               transform: "translate3d(0, 0, 0)",
             }}
           >
-            <span className="inline-block whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B] max-sm:text-[9px] max-sm:tracking-[0.1em]">
-              <span className="sm:hidden">
-                MUMBAI &middot; BRAND, UI/UX &amp; STOREFRONTS
-              </span>
-              <span className="hidden sm:inline">
-                MUMBAI &middot; BRAND SYSTEMS, UI/UX &amp; BESPOKE DIGITAL
-                STOREFRONTS
-              </span>
-            </span>
-
-            <h1 className="mt-2.5 sm:mt-3 font-sans text-[clamp(1.85rem,8vw,2.55rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.35rem,4.3vw,3.95rem)]">
+            <h1 className="font-sans text-[clamp(1.85rem,8vw,2.55rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F] sm:text-[clamp(2.35rem,4.3vw,3.95rem)]">
               <span className="flex items-center justify-center gap-x-[0.22em] whitespace-nowrap leading-[1.06]">
                 <span className="inline-flex h-[1.18em] items-center leading-[1.06]">
                   We build
@@ -1714,9 +1771,9 @@ export default function EditorialStage({
               </div>
             </div>
 
-            <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#86868B] sm:mt-6">
-              <span>SCROLL TO EXPLORE</span>
-              <ArrowDown className="h-3 w-3" strokeWidth={1.5} />
+            <span className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] text-[#6E6E73] sm:mt-6">
+              <span>Scroll to explore</span>
+              <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.5} />
             </span>
           </div>
         </div>
@@ -1727,13 +1784,13 @@ export default function EditorialStage({
           className="absolute inset-x-0 top-[92px] z-[20] flex items-center justify-between px-6 max-md:top-[78px] sm:px-10 lg:px-14"
           style={{ opacity: 0, pointerEvents: "none" }}
         >
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-sans text-[14px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
+          <div className="flex items-baseline gap-2">
+            <span className="font-sans text-[13.5px] font-medium tracking-[-0.01em] text-[#1D1D1F]">
               Selected Works
             </span>
-            <sup className="font-mono text-[10px] tracking-[0.06em] text-[#86868B]">
-              ({activeCountLabel}/{totalCountLabel})
-            </sup>
+            <span className="font-mono text-[12px] tabular-nums text-[#86868B]">
+              {activeCountLabel}/{totalCountLabel}
+            </span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -1765,7 +1822,7 @@ export default function EditorialStage({
             <TransitionLink
               href="/work"
               data-cursor="link"
-              className="hidden whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#86868B] transition-colors duration-200 hover:text-[#1D1D1F] sm:inline-flex"
+              className="hidden whitespace-nowrap font-sans text-[13px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F] sm:inline-flex"
             >
               Full Archive &rarr;
             </TransitionLink>
@@ -1827,7 +1884,7 @@ export default function EditorialStage({
                 borderRadius: "6px",
               }}
             >
-              <FilmstripPlate project={project} />
+              <FilmstripPlate project={project} isPreloader={preloaderActive} />
             </button>
           );
         })}
@@ -1856,7 +1913,7 @@ export default function EditorialStage({
             className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5"
             style={{ pointerEvents: "none" }}
           >
-            <span className="font-mono text-[11px] text-[#86868B]">
+            <span className="font-mono text-[12px] tabular-nums text-[#86868B]">
               {activeProject.year}
             </span>
             <button
@@ -1905,7 +1962,7 @@ export default function EditorialStage({
           className="pointer-events-none absolute inset-x-0 bottom-6 z-[20] flex items-center justify-between px-6 sm:bottom-7 sm:px-10 lg:px-14"
           style={{ opacity: 0 }}
         >
-          <span className="font-mono text-[11px] text-[#6E6E73]">
+          <span className="font-sans text-[12px] text-[#6E6E73]">
             &copy; 2026
           </span>
 
@@ -1917,7 +1974,7 @@ export default function EditorialStage({
                 style={{ transform: "scaleX(0)" }}
               />
             </span>
-            <span className="font-mono text-[10.5px] tabular-nums tracking-[0.12em] text-[#86868B]">
+            <span className="font-mono text-[12px] tabular-nums text-[#6E6E73]">
               {activeCountLabel} / {totalCountLabel}
             </span>
           </div>
@@ -1963,13 +2020,13 @@ export default function EditorialStage({
             {/* Center Stamp */}
             <div
               ref={portalStampRef}
-              className="pointer-events-none absolute left-1/2 top-1/2 z-20 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#FFFFFF] will-change-transform"
+              className="pointer-events-none absolute left-1/2 top-1/2 z-20 whitespace-nowrap border border-[#2C2C2E] bg-[#000000] px-4 py-1.5 font-sans text-[12px] font-medium text-[#FFFFFF] will-change-transform"
               style={{
                 opacity: 0,
                 transform: "translate3d(-50%, -50%, 0) scale(0.94)",
               }}
             >
-              SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;MUMBAI
+              SERIF &amp; RULE
             </div>
 
             {/* Top-Left Statement */}

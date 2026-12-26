@@ -18,15 +18,16 @@ import Footer from "@/components/Footer";
 import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
 import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
+import SectionReveal from "@/components/SectionReveal";
 
 const EASE_OUT_APPLE = [0.22, 1, 0.36, 1] as const;
 
 interface MethodStage {
   id: "audit" | "identity" | "engineering" | "launch";
-  stageTag: string;
+  stageIndex: string;
+  weekLabel: string;
   title: string;
   description: string;
-  outputs: string;
   Icon: LucideIcon;
   stickyClass: string;
 }
@@ -34,41 +35,41 @@ interface MethodStage {
 const METHOD_STAGES: readonly MethodStage[] = [
   {
     id: "audit",
-    stageTag: "STAGE 01  ·  WEEK 01",
+    stageIndex: "01",
+    weekLabel: "Week 1",
     title: "Audit & direction",
     description:
       "We inspect your current storefront, catalog, or technical brief, isolate conversion leaks, and lock the site architecture and visual tokens before a single screen is coded.",
-    outputs: "SCOPE BRIEF  /  SITEMAP  /  DESIGN TOKENS",
     Icon: Compass,
     stickyClass: "lg:sticky lg:top-[96px] lg:z-[1]",
   },
   {
     id: "identity",
-    stageTag: "STAGE 02  ·  WEEKS 01-02",
+    stageIndex: "02",
+    weekLabel: "Weeks 1-2",
     title: "Identity & interface",
     description:
       "Typography hierarchy, layout grids, and responsive states are designed for mobile, tablet, and desktop together. Art direction and product framing are locked in the same pass.",
-    outputs: "RESPONSIVE UI  /  TYPE SCALE  /  ART DIRECTION",
     Icon: LayoutGrid,
     stickyClass: "lg:sticky lg:top-[114px] lg:z-[2]",
   },
   {
     id: "engineering",
-    stageTag: "STAGE 03  ·  WEEKS 02-04",
+    stageIndex: "03",
+    weekLabel: "Weeks 2-4",
     title: "Engineering & build",
     description:
       "We build directly in production code: custom Shopify OS 2.0 Liquid sections and metafields, or Next.js and Tailwind web applications engineered for clean motion and fast loads.",
-    outputs: "SHOPIFY LIQUID OR NEXT.JS  /  METAFIELDS  /  MOTION",
     Icon: Code2,
     stickyClass: "lg:sticky lg:top-[132px] lg:z-[3]",
   },
   {
     id: "launch",
-    stageTag: "STAGE 04  ·  WEEK 04+",
+    stageIndex: "04",
+    weekLabel: "Week 4+",
     title: "QA, launch & support",
     description:
       "Every build is tested on real phones and desktop browsers for layout stability, touch scroll, and checkout reliability. We ship to your domain, hand over clean repositories, and stay on for post-launch polish.",
-    outputs: "REAL-DEVICE QA  /  VERCEL / SHOPIFY LAUNCH  /  HANDOVER",
     Icon: Send,
     stickyClass: "lg:sticky lg:top-[150px] lg:z-[4]",
   },
@@ -127,29 +128,29 @@ const MODULE_ROWS = [
 function MethodSchematic({ id }: { id: MethodStage["id"] }) {
   if (id === "audit") {
     const dates = [
-      { d: "01", note: "" },
-      { d: "02", note: "" },
-      { d: "03", note: "" },
-      { d: "04", note: "AUDIT", active: true },
-      { d: "05", note: "" },
-      { d: "06", note: "" },
-      { d: "07", note: "LOCK", outline: true },
+      { d: "01", active: false, outline: false },
+      { d: "02", active: false, outline: false },
+      { d: "03", active: false, outline: false },
+      { d: "04", active: true, outline: false },
+      { d: "05", active: false, outline: false },
+      { d: "06", active: false, outline: false },
+      { d: "07", active: false, outline: true },
     ];
     return (
       <div className="flex h-full flex-col justify-between gap-5">
-        <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-mono text-[10px] uppercase tracking-[0.12em]">
-          <span className="font-medium text-[#1D1D1F]">SPRINT 01</span>
+        <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-sans text-[12px]">
+          <span className="font-medium text-[#1D1D1F]">Sprint 01</span>
           <span className="inline-flex items-center gap-1.5 text-[#6E6E73]">
             <span
               aria-hidden="true"
-              className="inline-block h-[5px] w-[5px] rounded-full bg-[#0071E3]"
+              className="inline-block h-[6px] w-[6px] rounded-full bg-[#0071E3]"
             />
-            KICKOFF LOCKED
+            Kickoff locked
           </span>
         </div>
 
         <div>
-          <div className="grid grid-cols-7 gap-1.5 text-center font-mono text-[9px] uppercase tracking-[0.1em] text-[#86868B]">
+          <div className="grid grid-cols-7 gap-1.5 text-center font-sans text-[12px] text-[#86868B]">
             {CALENDAR_DAYS.map((day, i) => (
               <span key={`${day}-${i}`} className="py-1">
                 {day}
@@ -160,7 +161,7 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
             {dates.map((cell) => (
               <div
                 key={cell.d}
-                className={`flex min-h-[72px] flex-col justify-between rounded-[6px] border p-2 font-mono text-[10px] max-sm:min-h-[58px] max-sm:p-1.5 ${
+                className={`flex min-h-[72px] flex-col justify-between rounded-[6px] border p-2 font-mono text-[12px] max-sm:min-h-[58px] max-sm:p-1.5 ${
                   cell.active
                     ? "border-[#000000] bg-[#000000] text-[#FFFFFF]"
                     : cell.outline
@@ -169,14 +170,13 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
                 }`}
               >
                 <span className="font-medium">{cell.d}</span>
-                {cell.note && (
+                {(cell.active || cell.outline) && (
                   <span
-                    className={`truncate text-[8px] tracking-[0.08em] ${
-                      cell.active ? "text-[#FFFFFF]" : "text-[#0071E3]"
+                    aria-hidden="true"
+                    className={`block h-[4px] w-full rounded-full ${
+                      cell.active ? "bg-[#FFFFFF]/60" : "bg-[#0071E3]"
                     }`}
-                  >
-                    {cell.note}
-                  </span>
+                  />
                 )}
               </div>
             ))}
@@ -188,10 +188,10 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
             {TOKEN_SWATCHES.map((swatch) => (
               <span
                 key={swatch.hex}
-                className="inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#6E6E73]"
+                className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#6E6E73]"
               >
                 <span
-                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3px] ${
+                  className={`inline-flex h-4 w-4 items-center justify-center rounded-[3px] ${
                     swatch.border ? "border border-[#D2D2D7]" : ""
                   }`}
                   style={{ backgroundColor: swatch.hex }}
@@ -205,12 +205,12 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
                     strokeWidth={2.5}
                   />
                 </span>
-                <span>{swatch.hex}</span>
+                <span className="hidden sm:inline">{swatch.hex}</span>
               </span>
             ))}
           </div>
-          <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#86868B]">
-            TOKENS
+          <span className="font-sans text-[12px] text-[#6E6E73]">
+            Tokens locked
           </span>
         </div>
       </div>
@@ -220,27 +220,27 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
   if (id === "identity") {
     return (
       <div className="flex h-full flex-col justify-between gap-4">
-        <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-mono text-[10px] uppercase tracking-[0.12em]">
-          <span className="font-medium text-[#1D1D1F]">FIGMA / FRAME 02</span>
-          <span className="text-[#86868B]">1440px &middot; 390px</span>
+        <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-sans text-[12px]">
+          <span className="font-medium text-[#1D1D1F]">Design system</span>
+          <span className="font-mono text-[#6E6E73]">1440 / 390</span>
         </div>
 
         <div className="grid flex-1 grid-cols-2 gap-3">
           <div className="flex flex-col justify-between rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] p-4">
-            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#86868B]">
-              TYPE SPECIMEN
+            <span className="font-sans text-[12px] text-[#86868B]">
+              Type specimen
             </span>
             <span className="font-serif text-[44px] leading-none tracking-[-0.03em] text-[#1D1D1F] max-sm:text-[36px]">
               Aa
             </span>
-            <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#6E6E73]">
-              INSTRUMENT SERIF
+            <span className="font-sans text-[12px] text-[#6E6E73]">
+              Instrument Serif
             </span>
           </div>
 
           <div className="flex flex-col justify-between rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] p-4">
-            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#86868B]">
-              DESKTOP HERO
+            <span className="font-sans text-[12px] text-[#86868B]">
+              Desktop grid
             </span>
             <div className="space-y-1.5">
               <div className="h-2 w-1/3 bg-[#1D1D1F]" />
@@ -252,18 +252,18 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
                 <div className="h-8 rounded-[2px] border border-[#D2D2D7] bg-[#F5F5F7]" />
               </div>
             </div>
-            <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#6E6E73]">
-              12-COL GRID
+            <span className="font-sans text-[12px] text-[#6E6E73]">
+              12 columns
             </span>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] p-4">
             <div className="flex h-full flex-col justify-between">
-              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#86868B]">
-                MOBILE
+              <span className="font-sans text-[12px] text-[#86868B]">
+                Mobile
               </span>
-              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#6E6E73]">
-                390 &times; 844
+              <span className="font-mono text-[12px] text-[#6E6E73]">
+                390px
               </span>
             </div>
             <div className="flex h-[78px] w-[42px] shrink-0 flex-col justify-between rounded-[6px] border border-[#1D1D1F] bg-[#F5F5F7] p-1.5">
@@ -277,12 +277,12 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
           </div>
 
           <div className="flex flex-col justify-between rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] p-4">
-            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#86868B]">
-              SPACING RULE
+            <span className="font-sans text-[12px] text-[#86868B]">
+              Spacing
             </span>
             <div className="flex items-baseline gap-2">
               <span className="font-sans text-[28px] font-semibold leading-none tracking-[-0.03em] text-[#1D1D1F] max-sm:text-[22px]">
-                1px / 8pt
+                8pt
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -301,14 +301,14 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
     return (
       <div className="flex h-full flex-col justify-between gap-4">
         <div className="flex items-center justify-between gap-3 border-b border-[#E5E5EA] pb-3">
-          <div className="flex items-center gap-4 font-mono text-[10px] tracking-[0.06em]">
+          <div className="flex items-center gap-4 font-sans text-[12px]">
             <span className="-mb-[13px] border-b-2 border-[#1D1D1F] pb-3 font-medium text-[#1D1D1F]">
               EditorialStage.tsx
             </span>
             <span className="text-[#86868B]">theme.liquid</span>
           </div>
-          <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#86868B]">
-            BUILD
+          <span className="font-sans text-[12px] text-[#6E6E73]">
+            Build
           </span>
         </div>
 
@@ -316,30 +316,32 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
           {MODULE_ROWS.map((row, idx) => (
             <div
               key={row.label}
-              className="flex items-center justify-between gap-4 px-4 py-3 font-mono text-[10.5px]"
+              className="flex items-center justify-between gap-4 px-4 py-3 text-[13px]"
             >
               <div className="flex items-center gap-3">
-                <span className="text-[#86868B]">0{idx + 1}</span>
+                <span className="font-mono text-[12px] text-[#86868B]">
+                  0{idx + 1}
+                </span>
                 <span className="font-sans text-[13.5px] font-medium text-[#1D1D1F]">
                   {row.label}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[9.5px] uppercase tracking-[0.1em] text-[#6E6E73]">
+              <span className="inline-flex items-center gap-1.5 font-sans text-[12px] text-[#6E6E73]">
                 <span
                   aria-hidden="true"
-                  className="inline-block h-[5px] w-[5px] rounded-full bg-[#34C759]"
+                  className="inline-block h-[6px] w-[6px] rounded-full bg-[#34C759]"
                 />
-                {row.state}
+                {row.state.charAt(0) + row.state.slice(1).toLowerCase()}
               </span>
             </div>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] pt-3 font-mono text-[10px] uppercase tracking-[0.1em]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] pt-3 font-sans text-[12px]">
           <span className="font-medium text-[#1D1D1F]">
-            PERFORMANCE 99 &middot; TYPECHECK PASS
+            Performance 99 &middot; Checks passing
           </span>
-          <span className="text-[#0071E3]">NEXT.JS / OS 2.0</span>
+          <span className="text-[#0071E3]">Next.js / OS 2.0</span>
         </div>
       </div>
     );
@@ -347,9 +349,9 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
 
   return (
     <div className="flex h-full flex-col justify-between gap-4">
-      <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-mono text-[10px] uppercase tracking-[0.12em]">
-        <span className="font-medium text-[#1D1D1F]">RELEASE THREAD</span>
-        <span className="text-[#86868B]">WEEK 04+</span>
+      <div className="flex items-center justify-between border-b border-[#E5E5EA] pb-3 font-sans text-[12px]">
+        <span className="font-medium text-[#1D1D1F]">Release thread</span>
+        <span className="text-[#6E6E73]">Week 4+</span>
       </div>
 
       <div className="flex flex-1 flex-col justify-center gap-3">
@@ -361,21 +363,21 @@ function MethodSchematic({ id }: { id: MethodStage["id"] }) {
           Deployed to production. Domain &amp; SSL verified.
         </div>
 
-        <div className="mt-1 flex items-center justify-between rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] px-3.5 py-2 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#6E6E73]">
-          <span>REPO HANDOVER</span>
-          <span className="text-[#1D1D1F]">SHARED</span>
+        <div className="mt-1 flex items-center justify-between rounded-[6px] border border-[#E5E5EA] bg-[#FFFFFF] px-3.5 py-2.5 font-sans text-[12px] text-[#6E6E73]">
+          <span>Repository handover</span>
+          <span className="font-medium text-[#1D1D1F]">Shared</span>
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-[#E5E5EA] pt-3 font-mono text-[10px] uppercase tracking-[0.1em]">
+      <div className="flex items-center justify-between border-t border-[#E5E5EA] pt-3 font-sans text-[12px]">
         <span className="inline-flex items-center gap-1.5 font-medium text-[#1D1D1F]">
           <span
             aria-hidden="true"
-            className="inline-block h-[5px] w-[5px] rounded-full bg-[#34C759]"
+            className="inline-block h-[6px] w-[6px] rounded-full bg-[#34C759]"
           />
-          PRODUCTION &middot; HTTPS ACTIVE
+          Production active
         </span>
-        <span className="text-[#86868B]">200 OK</span>
+        <span className="font-mono text-[#6E6E73]">200 OK</span>
       </div>
     </div>
   );
@@ -427,85 +429,132 @@ function ProcessPageContent() {
       />
 
       <main>
-        {/* Band 1: Editorial Hero (#FFFFFF) */}
-        <section className="mx-auto max-w-[1200px] px-6 pb-16 pt-[132px] max-md:pb-12 max-md:pt-[104px] sm:px-10">
-          <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-            SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;PROCESS &amp; METHOD
-          </span>
+        {/* Unified Monumental Header + Jump Bar + Merged Thesis (#FFFFFF) */}
+        <section className="mx-auto max-w-[1440px] px-6 pb-16 pt-[124px] max-md:pb-12 max-md:pt-[96px] sm:px-10 lg:px-14">
+          <SectionReveal>
+          {/* Row 1: Monumental Process Display Header + Dual CTAs */}
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            <div>
+              <h1 className="font-sans text-[clamp(3.6rem,10.5vw,9.2rem)] font-semibold leading-[0.88] tracking-[-0.055em] text-[#1D1D1F]">
+                Process
+              </h1>
+            </div>
 
-          <div className="mt-5 grid grid-cols-1 items-end gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <h1 className="font-sans text-[clamp(2.6rem,5.8vw,5rem)] font-semibold leading-[1.01] tracking-[-0.04em] text-[#1D1D1F]">
+            <div className="flex flex-wrap items-center gap-3 pb-1 sm:pb-2">
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => setInquiryOpen(true)}
+                className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              >
+                <span>Book a call</span>
+                <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => scrollTo("#method", 0)}
+                className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              >
+                Jump to method &darr;
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2: Slim 1px Hairline Jump Sub-Bar */}
+          <nav
+            aria-label="Process page sections"
+            className="mt-8 flex items-center justify-between gap-4 overflow-x-auto border-t border-[#D2D2D7] pt-3"
+          >
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => scrollTo("#method", 0)}
+                className="inline-flex cursor-pointer items-baseline whitespace-nowrap border-b-2 border-[#1D1D1F] pb-2 text-[13.5px] font-medium text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              >
+                <span>Method</span>
+                <span className="ml-1.5 font-mono text-[12px] text-[#86868B]">
+                  {String(METHOD_STAGES.length).padStart(2, "0")}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => scrollTo("#philosophy", 0)}
+                className="inline-flex cursor-pointer items-baseline whitespace-nowrap border-b-2 border-transparent pb-2 text-[13.5px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              >
+                <span>Philosophy</span>
+              </button>
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => scrollTo("#faq", 0)}
+                className="inline-flex cursor-pointer items-baseline whitespace-nowrap border-b-2 border-transparent pb-2 text-[13.5px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              >
+                <span>FAQ</span>
+                <span className="ml-1.5 font-mono text-[12px] text-[#86868B]">
+                  {String(FAQ_ITEMS.length).padStart(2, "0")}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-cursor="link"
+                onClick={() => scrollTo("#timeline", 0)}
+                className="inline-flex cursor-pointer items-baseline whitespace-nowrap border-b-2 border-transparent pb-2 text-[13.5px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              >
+                <span>Timeline</span>
+              </button>
+            </div>
+
+            <TransitionLink
+              href="/work"
+              data-cursor="link"
+              className="hidden shrink-0 whitespace-nowrap pb-2 font-sans text-[13px] font-medium text-[#6E6E73] transition-colors duration-200 hover:text-[#0071E3] sm:inline-flex"
+            >
+              View selected work &rarr;
+            </TransitionLink>
+          </nav>
+          </SectionReveal>
+
+          {/* Row 3: Merged 2-Column Thesis Block */}
+          <SectionReveal delay={60}>
+          <div className="mt-10 grid grid-cols-1 gap-10 border-t border-[#D2D2D7] pt-10 lg:mt-12 lg:grid-cols-12 lg:gap-0 lg:pt-12">
+            <div className="lg:col-span-6 lg:pr-12">
+              <h2 className="font-sans text-[clamp(1.95rem,3.6vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.04em] text-[#1D1D1F]">
                 Built to ship,
                 <br />
                 <span className="font-serif font-normal italic">
                   not stall in decks.
                 </span>
-              </h1>
-            </div>
-
-            <div className="lg:col-span-5">
-              <p className="text-[15.5px] leading-[1.6] text-[#6E6E73]">
-                A structured four-stage studio method for Shopify storefronts,
-                B2B web apps, and brand systems. Direct collaboration from first
-                audit to live domain.
-              </p>
-
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  data-cursor="link"
-                  onClick={() => setInquiryOpen(true)}
-                  className="inline-flex h-[46px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#000000] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:bg-[#0071E3]"
-                >
-                  <span>Book a call</span>
-                  <ArrowRight className="h-[15px] w-[15px]" strokeWidth={2} />
-                </button>
-                <button
-                  type="button"
-                  data-cursor="link"
-                  onClick={() => scrollTo("#method", 0)}
-                  className="inline-flex h-[46px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-[#D2D2D7] bg-[#FFFFFF] px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#1D1D1F] transition-colors duration-200 hover:border-[#1D1D1F]"
-                >
-                  Jump to method &darr;
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Band 2: "The Gap" Statement (#F5F5F7) */}
-        <section className="w-full border-y border-[#D2D2D7] bg-[#F5F5F7]">
-          <div className="mx-auto max-w-[1200px] px-6 py-24 max-md:py-16 sm:px-10">
-            <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-              01&nbsp;&nbsp;/&nbsp;&nbsp;THE PROBLEM
-            </span>
-
-            <h2 className="mt-5 font-sans text-[clamp(2.1rem,5vw,4.3rem)] font-semibold leading-[1.06] tracking-[-0.04em] text-[#1D1D1F]">
-              The gap between
-              <br />
-              <span className="text-[#86868B] line-through decoration-[#86868B] decoration-2">
-                &ldquo;we should&rdquo;
-              </span>{" "}
-              and{" "}
-              <span className="inline-block bg-[#1D1D1F] px-3 py-0.5 font-serif font-normal italic text-[#FFFFFF]">
-                &ldquo;it is live.&rdquo;
-              </span>
-            </h2>
-
-            <div className="mt-12 grid grid-cols-1 gap-8 border-t border-[#D2D2D7] pt-8 text-[15px] leading-[1.65] md:grid-cols-2">
-              <p className="text-[#6E6E73]">
+              </h2>
+              <p className="mt-4 max-w-[48ch] text-[15px] leading-[1.65] text-[#6E6E73]">
                 Most digital projects stall between strategy slides, slow
                 handoffs, and fragile templates that break on real phones. By
                 the time a site goes live, momentum is gone.
               </p>
-              <p className="text-[#1D1D1F]">
+            </div>
+
+            <div className="border-t border-[#D2D2D7] pt-8 lg:col-span-6 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0">
+              <h2 className="font-sans text-[clamp(1.85rem,3.1vw,2.75rem)] font-semibold leading-[1.08] tracking-[-0.035em] text-[#1D1D1F]">
+                The gap between
+                <br />
+                <span className="text-[#86868B] line-through decoration-[#86868B] decoration-2">
+                  &ldquo;we should&rdquo;
+                </span>{" "}
+                and{" "}
+                <span className="inline-block bg-[#1D1D1F] px-2.5 py-0.5 font-serif font-normal italic text-[#FFFFFF]">
+                  &ldquo;it is live.&rdquo;
+                </span>
+              </h2>
+              <p className="mt-4 max-w-[48ch] text-[15px] leading-[1.65] text-[#1D1D1F]">
                 SERIF &amp; RULE works as a senior design and engineering
                 partner. We audit fast, lock visual tokens early, build directly
                 in production code, and ship in clear weekly checkpoints.
               </p>
             </div>
           </div>
+          </SectionReveal>
         </section>
 
         {/* Band 3: The Method (#method, #000000 Obsidian Full-Bleed) */}
@@ -514,12 +563,9 @@ function ProcessPageContent() {
           data-theme="dark"
           className="w-full bg-[#000000] py-24 text-[#FFFFFF] max-md:py-16"
         >
+          <SectionReveal>
           <div className="mx-auto mb-14 max-w-[1160px] px-6 max-md:mb-10 sm:px-10">
-            <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-              02&nbsp;&nbsp;/&nbsp;&nbsp;THE METHOD
-            </span>
-
-            <div className="mt-3 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
               <h2 className="font-sans text-[clamp(2.2rem,4.6vw,4rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-[#FFFFFF]">
                 The craft is in
                 <br />
@@ -533,6 +579,7 @@ function ProcessPageContent() {
               </p>
             </div>
           </div>
+          </SectionReveal>
 
           <div className="mx-auto max-w-[1160px] space-y-6 px-6 sm:px-10">
             {METHOD_STAGES.map((stage) => {
@@ -542,7 +589,7 @@ function ProcessPageContent() {
                   key={stage.id}
                   className={`${stage.stickyClass} grid grid-cols-1 items-stretch gap-8 rounded-[12px] border border-[#2C2C2E] bg-[#FFFFFF] p-7 text-[#1D1D1F] shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:p-9 lg:grid-cols-12 lg:p-10`}
                 >
-                  <div className="flex flex-col justify-between gap-6 lg:col-span-5">
+                  <SectionReveal className="flex flex-col justify-center gap-6 lg:col-span-5">
                     <div className="flex items-center gap-3">
                       <span
                         aria-hidden="true"
@@ -550,8 +597,12 @@ function ProcessPageContent() {
                       >
                         <Icon className="h-[18px] w-[18px]" strokeWidth={1.6} />
                       </span>
-                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#86868B]">
-                        {stage.stageTag}
+                      <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
+                        Stage{" "}
+                        <span className="font-mono text-[#0071E3]">
+                          {stage.stageIndex}
+                        </span>{" "}
+                        &middot; {stage.weekLabel}
                       </span>
                     </div>
 
@@ -563,14 +614,15 @@ function ProcessPageContent() {
                         {stage.description}
                       </p>
                     </div>
-
-                    <div className="border-t border-[#E5E5EA] pt-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[#86868B]">
-                      {stage.outputs}
-                    </div>
-                  </div>
+                  </SectionReveal>
 
                   <div className="flex min-h-[250px] flex-col justify-between overflow-hidden rounded-[8px] border border-[#E5E5EA] bg-[#F5F5F7] p-5 sm:min-h-[280px] sm:p-6 lg:col-span-7">
-                    <MethodSchematic id={stage.id} />
+                    <SectionReveal
+                      delay={80}
+                      className="flex h-full flex-1 flex-col justify-between"
+                    >
+                      <MethodSchematic id={stage.id} />
+                    </SectionReveal>
                   </div>
                 </article>
               );
@@ -579,7 +631,8 @@ function ProcessPageContent() {
         </section>
 
         {/* Band 4: Studio Philosophy Pull-Quote (#F5F5F7) */}
-        <section className="w-full border-b border-[#D2D2D7] bg-[#F5F5F7]">
+        <section id="philosophy" className="w-full border-b border-[#D2D2D7] bg-[#F5F5F7]">
+          <SectionReveal>
           <div className="mx-auto max-w-[1000px] px-6 py-24 max-md:py-16 sm:px-10">
             <blockquote className="font-serif text-[clamp(1.75rem,3.6vw,3rem)] font-normal leading-[1.2] tracking-[-0.02em]">
               <span className="text-[#86868B]">
@@ -594,22 +647,16 @@ function ProcessPageContent() {
                 and performs on every screen.&rdquo;
               </span>
             </blockquote>
-
-            <div className="mt-8 flex items-center justify-between border-t border-[#D2D2D7] pt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
-              <span>SERIF &amp; RULE&nbsp;&nbsp;/&nbsp;&nbsp;MUMBAI STUDIO</span>
-              <span>EST. 2026</span>
-            </div>
           </div>
+          </SectionReveal>
         </section>
 
         {/* Band 5: Common Questions (#faq, #FFFFFF) */}
         <section id="faq" className="w-full bg-[#FFFFFF]">
           <div className="mx-auto grid max-w-[1160px] grid-cols-1 items-start gap-10 px-6 py-24 max-md:py-16 sm:px-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:sticky lg:top-[112px] lg:col-span-4">
-              <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                03&nbsp;&nbsp;/&nbsp;&nbsp;FAQ
-              </span>
-              <h2 className="mt-3 font-sans text-[clamp(1.9rem,3.4vw,2.9rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-[#1D1D1F]">
+              <SectionReveal>
+              <h2 className="font-sans text-[clamp(1.9rem,3.4vw,2.9rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-[#1D1D1F]">
                 You were
                 <br />
                 <span className="font-serif font-normal italic">
@@ -623,13 +670,17 @@ function ProcessPageContent() {
               <TransitionLink
                 href="/work"
                 data-cursor="link"
-                className="mt-6 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3]"
+                className="mt-6 inline-flex items-center gap-2 font-sans text-[13.5px] font-medium text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3]"
               >
                 <span>Browse selected work &rarr;</span>
               </TransitionLink>
+              </SectionReveal>
             </div>
 
-            <div className="divide-y divide-[#D2D2D7] border-y border-[#D2D2D7] lg:col-span-8">
+            <SectionReveal
+              delay={60}
+              className="divide-y divide-[#D2D2D7] border-y border-[#D2D2D7] lg:col-span-8"
+            >
               {FAQ_ITEMS.map((item, idx) => {
                 const isOpen = openFaqIdx === idx;
                 return (
@@ -675,34 +726,29 @@ function ProcessPageContent() {
                   </div>
                 );
               })}
-            </div>
+            </SectionReveal>
           </div>
         </section>
 
         {/* Band 6: Engagement Model Closing Band (#000000 Obsidian) */}
         <section
+          id="timeline"
           data-theme="dark"
           className="w-full border-t border-[#2C2C2E] bg-[#000000] text-[#FFFFFF]"
         >
+          <SectionReveal>
           <div className="mx-auto max-w-[1160px] px-6 py-24 max-md:py-16 sm:px-10">
-            <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
-              <span>04&nbsp;&nbsp;/&nbsp;&nbsp;ENGAGEMENT MODEL</span>
-              <span>FIXED SCOPE &middot; MILESTONE BILLING</span>
-            </div>
+            <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+              <div>
+                <div className="font-sans text-[clamp(3.2rem,9.5vw,8rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-[#FFFFFF]">
+                  3-5 Weeks
+                </div>
+                <p className="mt-3 font-sans text-[15px] text-[#A1A1A6]">
+                  typical timeline from kickoff to live launch
+                </p>
+              </div>
 
-            <div className="mt-8 font-sans text-[clamp(3.2rem,9.5vw,8rem)] font-semibold leading-[0.95] tracking-[-0.045em] text-[#FFFFFF]">
-              3-5 Weeks
-              <span className="ml-3 font-serif text-[clamp(1.2rem,2.4vw,2rem)] font-normal italic tracking-[-0.01em] text-[#86868B]">
-                / typical build
-              </span>
-            </div>
-
-            <div className="mt-12 flex flex-col justify-between gap-6 border-t border-[#2C2C2E] pt-6 sm:flex-row sm:items-center">
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                AUDIT&nbsp;&nbsp;/&nbsp;&nbsp;IDENTITY&nbsp;&nbsp;/&nbsp;&nbsp;ENGINEERING&nbsp;&nbsp;/&nbsp;&nbsp;HANDOVER
-              </span>
-
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 pb-1">
                 <button
                   type="button"
                   data-cursor="link"
@@ -717,11 +763,12 @@ function ProcessPageContent() {
                   data-cursor="link"
                   className="inline-flex h-[46px] items-center justify-center whitespace-nowrap rounded-full border border-[#2C2C2E] bg-transparent px-6 font-sans text-[14.5px] font-medium tracking-[-0.01em] text-[#FFFFFF] transition-colors duration-200 hover:border-[#FFFFFF]"
                 >
-                  View selected work
+                  View work
                 </TransitionLink>
               </div>
             </div>
           </div>
+          </SectionReveal>
         </section>
       </main>
 

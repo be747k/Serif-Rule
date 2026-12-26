@@ -70,22 +70,10 @@ function TrailPlateContent({ project }: { project: Project }) {
 
   return (
     <div className="flex h-full w-full bg-[#F5F5F7] p-2 text-[#1D1D1F]">
-      <div className="flex h-full w-full flex-col justify-between border border-[#D2D2D7] p-2.5">
-        <div className="flex items-center justify-between gap-2 font-mono text-[8.5px] uppercase tracking-[0.12em]">
-          <span className="font-medium text-[#1D1D1F]">{project.index}</span>
-          <span className="text-[#6E6E73]">{project.shortPlatform}</span>
-        </div>
-
-        <div className="flex flex-1 items-center justify-center px-1 text-center">
-          <span className="font-serif text-[clamp(1.1rem,2vw,1.65rem)] font-normal leading-[1] tracking-[-0.02em] text-[#1D1D1F]">
-            {project.title}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.1em] text-[#6E6E73]">
-          <span>{project.year}</span>
-          <span>ARCHIVE</span>
-        </div>
+      <div className="flex h-full w-full flex-col justify-center border border-[#D2D2D7] p-3 text-center">
+        <span className="font-serif text-[clamp(1.1rem,2vw,1.65rem)] font-normal leading-[1] tracking-[-0.02em] text-[#1D1D1F]">
+          {project.title}
+        </span>
       </div>
     </div>
   );

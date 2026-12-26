@@ -24,27 +24,22 @@ const ENTER_CURVE = "M0,90 Q500,0 1000,90 L1000,1200 Q500,1200 0,1200 Z";
 const FLAT_CURVE = "M0,0 Q500,0 1000,0 L1000,1200 Q500,1200 0,1200 Z";
 const EXIT_CURVE = "M0,0 Q500,0 1000,0 L1000,1110 Q500,1200 0,1110 Z";
 
-interface RouteMeta {
-  index: string;
-  label: string;
-}
-
-const ROUTE_META: Record<string, RouteMeta> = {
-  "/": { index: "01", label: "Studio" },
-  "/work": { index: "02", label: "Work" },
-  "/process": { index: "03", label: "Process" },
+const ROUTE_LABELS: Record<string, string> = {
+  "/": "Studio",
+  "/work": "Work",
+  "/process": "Process",
 };
 
-function getRouteMeta(pathname: string): RouteMeta {
-  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
+function getRouteLabel(pathname: string): string {
+  if (ROUTE_LABELS[pathname]) return ROUTE_LABELS[pathname];
   if (pathname.startsWith("/work/")) {
     const slug = pathname.slice("/work/".length).split("/")[0];
     const project = getProjectBySlug(slug);
     if (project) {
-      return { index: project.index, label: project.shortMark };
+      return project.shortMark;
     }
   }
-  return { index: "00", label: "Serif & Rule" };
+  return "Serif & Rule";
 }
 
 type TransitionPhase = "idle" | "entering" | "holding" | "exiting";
@@ -68,8 +63,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   const [phase, setPhase] = useState<TransitionPhase>("idle");
-  const [targetMeta, setTargetMeta] = useState<RouteMeta>(() =>
-    getRouteMeta("/")
+  const [targetLabel, setTargetLabel] = useState<string>(() =>
+    getRouteLabel("/")
   );
   const [prefersReduced, setPrefersReduced] = useState(false);
 
@@ -139,7 +134,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       clearTimer(safetyTimerRef);
 
       targetPathRef.current = destPath;
-      setTargetMeta(getRouteMeta(destPath));
+      setTargetLabel(getRouteLabel(destPath));
       setPhase("entering");
 
       pushTimerRef.current = window.setTimeout(() => {
@@ -223,13 +218,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                   ? { duration: 0.32, ease: EASE_OUT_APPLE }
                   : { delay: 0.2, duration: 0.48, ease: EASE_OUT_APPLE }
               }
-              className="flex flex-col items-center gap-2"
+              className="flex flex-col items-center justify-center"
             >
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-[#86868B]">
-                {targetMeta.index}
-              </span>
               <span className="font-serif text-[clamp(2.8rem,7vw,5.25rem)] font-normal leading-none tracking-[-0.025em] text-[#FFFFFF]">
-                {targetMeta.label}
+                {targetLabel}
               </span>
             </motion.div>
           </div>

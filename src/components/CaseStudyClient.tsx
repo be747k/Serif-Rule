@@ -13,6 +13,7 @@ import InquiryDrawer from "@/components/InquiryDrawer";
 import MagneticCursor from "@/components/MagneticCursor";
 import SmoothScroll, { useSmoothScroll } from "@/components/SmoothScroll";
 import { TransitionLink } from "@/components/PageTransition";
+import SectionReveal from "@/components/SectionReveal";
 
 interface CaseStudyClientProps {
   project: Project;
@@ -62,9 +63,12 @@ function EditorialCoverPlate({
           borderColor: project.isDark ? "#3A3A3C" : "#D2D2D7",
         }}
       >
-        <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+        <div className="flex items-center justify-between gap-2 font-mono text-[12px]">
           <span className="font-medium">{project.index}</span>
-          <span style={{ color: project.isDark ? "#86868B" : "#6E6E73" }}>
+          <span
+            className="font-sans"
+            style={{ color: project.isDark ? "#86868B" : "#6E6E73" }}
+          >
             {project.shortPlatform}
           </span>
         </div>
@@ -88,11 +92,11 @@ function EditorialCoverPlate({
         </div>
 
         <div
-          className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]"
+          className="flex items-center justify-between font-sans text-[12px]"
           style={{ color: project.isDark ? "#86868B" : "#6E6E73" }}
         >
-          <span>{project.year}</span>
-          <span>CASE RECORD</span>
+          <span className="font-mono tabular-nums">{project.year}</span>
+          <span>Case study</span>
         </div>
       </div>
     </div>
@@ -118,25 +122,25 @@ function SmartAssetFrame({
       <div
         className={`flex ${aspectClass} w-full flex-col justify-between rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF] p-4 sm:p-5`}
       >
-        <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-          <span>ASSET PLACEHOLDER</span>
-          <span>{ratioLabel}</span>
+        <div className="flex items-center justify-between gap-2 font-sans text-[12px] text-[#86868B]">
+          <span>Asset placeholder</span>
+          <span className="font-mono">{ratioLabel}</span>
         </div>
 
         <div className="flex flex-1 flex-col items-center justify-center px-3 py-6 text-center">
           <span className="mb-2.5 block h-px w-7 bg-[#D2D2D7]" />
-          <p className="break-all font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#1D1D1F]">
-            DROP ASSET: {image.src}
+          <p className="break-all font-mono text-[12px] text-[#1D1D1F]">
+            Drop asset: {image.src}
           </p>
-          <p className="mt-1.5 max-w-[34ch] text-[12.5px] leading-[1.5] text-[#6E6E73]">
+          <p className="mt-1.5 max-w-[34ch] text-[13px] leading-[1.5] text-[#6E6E73]">
             {image.alt}
           </p>
           <span className="mt-2.5 block h-px w-7 bg-[#D2D2D7]" />
         </div>
 
-        <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-          <span>PUBLIC FOLDER</span>
-          <span>READY</span>
+        <div className="flex items-center justify-between gap-2 font-sans text-[12px] text-[#86868B]">
+          <span>Public folder</span>
+          <span>Ready</span>
         </div>
       </div>
     );
@@ -173,7 +177,7 @@ function CaseStudyMediaBlock({
     return (
       <div className="mt-8 rounded-[8px] border border-[#D2D2D7] bg-[#F5F5F7] p-6 sm:p-7">
         {media.calloutTag && (
-          <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
+          <span className="block font-sans text-[12px] font-medium text-[#6E6E73]">
             {media.calloutTag}
           </span>
         )}
@@ -219,7 +223,7 @@ function CaseStudyMediaBlock({
         )}
       </div>
       {media.caption && (
-        <figcaption className="mt-2.5 font-mono text-[10.5px] leading-[1.5] tracking-[0.04em] text-[#86868B]">
+        <figcaption className="mt-2.5 font-sans text-[12.5px] leading-[1.5] text-[#6E6E73]">
           {media.caption}
         </figcaption>
       )}
@@ -354,12 +358,12 @@ function CaseStudyContent({
   const liveUrl = caseStudy.liveUrl ?? project.liveUrl;
 
   const specRows: { label: string; value: string }[] = [
-    { label: "CLIENT", value: caseStudy.specs.client },
-    { label: "INDUSTRY", value: caseStudy.specs.industry },
-    { label: "SERVICES", value: caseStudy.specs.services },
-    { label: "STACK", value: caseStudy.specs.stack },
-    { label: "CHANNELS", value: caseStudy.specs.channels },
-    { label: "YEAR", value: caseStudy.specs.year },
+    { label: "Client", value: caseStudy.specs.client },
+    { label: "Industry", value: caseStudy.specs.industry },
+    { label: "Services", value: caseStudy.specs.services },
+    { label: "Stack", value: caseStudy.specs.stack },
+    { label: "Channels", value: caseStudy.specs.channels },
+    { label: "Year", value: caseStudy.specs.year },
   ];
 
   return (
@@ -384,9 +388,10 @@ function CaseStudyContent({
       <main>
         {/* 1. Breadcrumb & Split Hero */}
         <section className="mx-auto max-w-[1200px] px-6 pb-12 pt-[116px] max-md:pt-[96px] sm:px-10">
+          <SectionReveal>
           <nav
             aria-label="Breadcrumb"
-            className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#86868B]"
+            className="flex flex-wrap items-center gap-2 font-sans text-[13px] text-[#86868B]"
           >
             <TransitionLink
               href="/work"
@@ -401,10 +406,14 @@ function CaseStudyContent({
 
           <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7">
-              <span className="block font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
-                <span className="text-[#0071E3]">{project.index}</span>
-                &nbsp;&nbsp;/&nbsp;&nbsp;
-                {project.workCategory.toUpperCase()}
+              <span className="block font-sans text-[13px] text-[#6E6E73]">
+                <span className="font-mono text-[#0071E3]">
+                  {project.index}
+                </span>
+                <span aria-hidden="true" className="mx-2 text-[#D2D2D7]">
+                  /
+                </span>
+                {project.workCategory}
               </span>
 
               <h1 className="mt-3 font-sans text-[clamp(2.1rem,4.4vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-[#1D1D1F]">
@@ -449,7 +458,7 @@ function CaseStudyContent({
                 {caseStudy.highlights.map((item) => (
                   <div key={item.index} className="py-4 first:pt-0 last:pb-0">
                     <div className="flex items-baseline gap-3">
-                      <span className="shrink-0 font-mono text-[10px] tracking-[0.12em] text-[#0071E3]">
+                      <span className="shrink-0 font-mono text-[12px] text-[#0071E3]">
                         {item.index}
                       </span>
                       <span className="font-sans text-[15px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
@@ -464,10 +473,12 @@ function CaseStudyContent({
               </div>
             </aside>
           </div>
+          </SectionReveal>
         </section>
 
         {/* 2. Full-Width 16:9 Showcase */}
         <section className="mx-auto max-w-[1200px] px-6 pb-16 max-md:pb-12 sm:px-10">
+          <SectionReveal>
           <div className="rounded-[10px] border border-[#D2D2D7] bg-[#F5F5F7] p-3 sm:p-5">
             <div className="aspect-[16/9] w-full overflow-hidden rounded-[6px] border border-[#D2D2D7] bg-[#FFFFFF]">
               {hasHeroImage && heroCandidate ? (
@@ -482,6 +493,7 @@ function CaseStudyContent({
               )}
             </div>
           </div>
+          </SectionReveal>
         </section>
 
         {/* 3. 70/30 Scrollable Deep Dive with Sticky Spec Sidebar */}
@@ -492,19 +504,19 @@ function CaseStudyContent({
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
             <div className="space-y-16 max-md:space-y-12 lg:col-span-8">
               {caseStudy.sections.map((section) => {
-                const { prefix, rest } = splitEyebrow(section.eyebrow);
+                const { prefix } = splitEyebrow(section.eyebrow);
                 return (
                   <article
                     key={section.id}
                     id={section.id}
                     className="scroll-mt-[104px]"
                   >
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
-                      {prefix && (
-                        <span className="text-[#0071E3]">{prefix}</span>
-                      )}
-                      {rest}
-                    </span>
+                    <SectionReveal>
+                    {prefix && (
+                      <span className="block font-mono text-[13px] font-medium text-[#0071E3]">
+                        {prefix}
+                      </span>
+                    )}
 
                     <h2 className="mt-2 font-sans text-[clamp(1.5rem,2.5vw,2.15rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-[#1D1D1F]">
                       {section.title}
@@ -547,25 +559,27 @@ function CaseStudyContent({
                         availableAssets={availableAssets}
                       />
                     )}
+                    </SectionReveal>
                   </article>
                 );
               })}
             </div>
 
             <aside className="lg:sticky lg:top-[104px] lg:col-span-4">
+              <SectionReveal delay={60}>
               <div className="rounded-[10px] border border-[#D2D2D7] bg-[#FFFFFF] p-6">
                 <div className="divide-y divide-[#E5E5EA]">
                   {liveUrl && (
                     <div className="pb-3.5">
-                      <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                        LIVE URL
+                      <span className="block font-sans text-[12px] font-medium text-[#86868B]">
+                        Live URL
                       </span>
                       <a
                         href={liveUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         data-cursor="link"
-                        className={`mt-1 inline-flex items-center gap-1.5 rounded-[2px] font-sans text-[13.5px] font-medium text-[#0071E3] underline-offset-4 transition-colors duration-200 hover:underline ${FOCUS_LIGHT}`}
+                        className={`mt-1 inline-flex items-center gap-1.5 rounded-[2px] font-sans text-[14px] font-medium text-[#0071E3] underline-offset-4 transition-colors duration-200 hover:underline ${FOCUS_LIGHT}`}
                       >
                         <span
                           aria-hidden="true"
@@ -582,10 +596,10 @@ function CaseStudyContent({
                       key={row.label}
                       className={`py-3.5 ${!liveUrl ? "first:pt-0" : ""}`}
                     >
-                      <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
+                      <span className="block font-sans text-[12px] font-medium text-[#86868B]">
                         {row.label}
                       </span>
-                      <span className="mt-1 block font-sans text-[13.5px] leading-[1.5] text-[#1D1D1F]">
+                      <span className="mt-1 block font-sans text-[14px] leading-[1.5] text-[#1D1D1F]">
                         {row.value}
                       </span>
                     </div>
@@ -593,8 +607,8 @@ function CaseStudyContent({
                 </div>
 
                 <div className="border-t border-[#E5E5EA] pt-4">
-                  <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#86868B]">
-                    CONTENTS
+                  <span className="block font-sans text-[12px] font-medium text-[#86868B]">
+                    Contents
                   </span>
                   <ul className="mt-2.5 space-y-1.5">
                     {caseStudy.sections.map((section, idx) => {
@@ -616,7 +630,7 @@ function CaseStudyContent({
                             }`}
                           >
                             <span
-                              className={`shrink-0 font-mono text-[10px] ${
+                              className={`shrink-0 font-mono text-[12px] ${
                                 isActive ? "text-[#0071E3]" : "text-[#86868B]"
                               }`}
                             >
@@ -630,15 +644,18 @@ function CaseStudyContent({
                   </ul>
                 </div>
               </div>
+              </SectionReveal>
             </aside>
           </div>
         </section>
 
         {/* 4. Other Case Studies */}
         <section className="mx-auto max-w-[1200px] border-t border-[#D2D2D7] px-6 py-16 max-md:py-12 sm:px-10">
+          <SectionReveal>
           <h2 className="mb-8 font-sans text-[clamp(1.6rem,2.8vw,2.25rem)] font-semibold tracking-[-0.03em] text-[#1D1D1F]">
             Other case studies
           </h2>
+          </SectionReveal>
 
           <div className="space-y-6">
             {otherProjects.map((other, idx) => {
@@ -649,8 +666,8 @@ function CaseStudyContent({
               const reverseOnDesktop = idx % 2 === 1;
 
               return (
+                <SectionReveal key={other.id} delay={idx * 70}>
                 <div
-                  key={other.id}
                   className="group grid grid-cols-1 overflow-hidden rounded-[10px] border border-[#D2D2D7] bg-[#F5F5F7] transition-colors duration-200 hover:border-[#1D1D1F] md:grid-cols-12"
                 >
                   <div
@@ -659,9 +676,8 @@ function CaseStudyContent({
                     }`}
                   >
                     <div>
-                      <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#86868B]">
-                        {other.index}&nbsp;&nbsp;/&nbsp;&nbsp;
-                        {other.workCategory.toUpperCase()}
+                      <span className="block font-sans text-[12.5px] text-[#6E6E73]">
+                        {other.workCategory} &middot; {other.year}
                       </span>
                       <h3 className="mt-2.5 font-sans text-[clamp(1.4rem,2.4vw,1.95rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-[#1D1D1F] transition-colors duration-200 group-hover:text-[#0071E3]">
                         {other.title}
@@ -705,6 +721,7 @@ function CaseStudyContent({
                     </div>
                   </div>
                 </div>
+                </SectionReveal>
               );
             })}
           </div>
@@ -716,12 +733,13 @@ function CaseStudyContent({
           data-surface="dark"
           className="w-full bg-[#000000] px-6 py-20 text-center text-[#FFFFFF] max-md:py-14"
         >
-          <span className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#86868B]">
+          <SectionReveal>
+          <span className="inline-flex items-center gap-2 font-sans text-[12px] font-medium text-[#A1A1A6]">
             <span
               aria-hidden="true"
               className="h-[6px] w-[6px] rounded-full bg-[#2997FF]"
             />
-            <span>START A PROJECT</span>
+            <span>Start a project</span>
           </span>
 
           <h2 className="mt-3 font-sans text-[clamp(1.9rem,3.8vw,3.2rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-[#FFFFFF]">
@@ -752,6 +770,7 @@ function CaseStudyContent({
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.85} />
             </TransitionLink>
           </div>
+          </SectionReveal>
         </section>
       </main>
 
