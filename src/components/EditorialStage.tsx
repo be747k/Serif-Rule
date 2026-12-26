@@ -27,6 +27,7 @@ import {
   markPreloaderPlayed,
   shouldRunInitialPreloader,
 } from "@/lib/preloaderState";
+import { isPageScrollLocked } from "@/lib/scrollLock";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -1299,7 +1300,7 @@ export default function EditorialStage({
     const handleWheel = (e: WheelEvent) => {
       if (
         preloaderActiveRef.current ||
-        document.body.style.overflow === "hidden" ||
+        isPageScrollLocked() ||
         Math.abs(e.deltaY) < 0.5
       ) {
         return;
@@ -1406,7 +1407,7 @@ export default function EditorialStage({
         idleSnapTimer = null;
         if (
           preloaderActiveRef.current ||
-          document.body.style.overflow === "hidden" ||
+          isPageScrollLocked() ||
           performance.now() < stepCooldownUntilRef.current
         ) {
           return;
@@ -1424,10 +1425,7 @@ export default function EditorialStage({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        preloaderActiveRef.current ||
-        document.body.style.overflow === "hidden"
-      ) {
+      if (preloaderActiveRef.current || isPageScrollLocked()) {
         return;
       }
       const activeTag = document.activeElement?.tagName;

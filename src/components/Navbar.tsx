@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { TransitionLink } from "@/components/PageTransition";
+import { lockPageScroll } from "@/lib/scrollLock";
 
 export type NavSection =
   | "top"
   | "work"
   | "process"
+  | "pricing"
   | "manifesto"
   | "contact";
 
@@ -21,6 +23,7 @@ interface NavbarProps {
 const NAV_ITEMS: { label: string; target: NavSection }[] = [
   { label: "Work", target: "work" },
   { label: "Process", target: "process" },
+  { label: "Pricing", target: "pricing" },
 ];
 
 const NAV_EASE = [0.22, 1, 0.36, 1] as const;
@@ -39,6 +42,7 @@ export default function Navbar({
   const isHome = pathname === "/";
   const isWork = pathname === "/work" || pathname.startsWith("/work/");
   const isProcess = pathname === "/process";
+  const isPricing = pathname === "/pricing";
   const [darkMode, setDarkMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [prefersReduced, setPrefersReduced] = useState(false);
@@ -58,8 +62,7 @@ export default function Navbar({
   useEffect(() => {
     if (!menuOpen) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScrollLock = lockPageScroll();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -69,7 +72,7 @@ export default function Navbar({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [menuOpen]);
@@ -163,8 +166,18 @@ export default function Navbar({
                   ? "text-[#86868B] hover:text-[#FFFFFF]"
                   : "text-[#6E6E73] hover:text-[#1D1D1F]"
               }`;
-              const isActive = item.target === "work" ? isWork : isProcess;
-              const href = item.target === "work" ? "/work" : "/process";
+              const isActive =
+                item.target === "work"
+                  ? isWork
+                  : item.target === "process"
+                    ? isProcess
+                    : isPricing;
+              const href =
+                item.target === "work"
+                  ? "/work"
+                  : item.target === "process"
+                    ? "/process"
+                    : "/pricing";
               return (
                 <TransitionLink
                   key={item.target}
@@ -310,7 +323,8 @@ export default function Navbar({
 
                     const isRouteActive =
                       (item.target === "work" && isWork) ||
-                      (item.target === "process" && isProcess);
+                      (item.target === "process" && isProcess) ||
+                      (item.target === "pricing" && isPricing);
 
                     const inner = (
                       <>
@@ -331,7 +345,13 @@ export default function Navbar({
 
                     const linkContent = (
                       <TransitionLink
-                        href={item.target === "work" ? "/work" : "/process"}
+                        href={
+                          item.target === "work"
+                            ? "/work"
+                            : item.target === "process"
+                              ? "/process"
+                              : "/pricing"
+                        }
                         aria-current={isRouteActive ? "page" : undefined}
                         onClick={() => setMenuOpen(false)}
                         className={rowClass}

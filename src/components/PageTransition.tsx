@@ -30,6 +30,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/": "Studio",
   "/work": "Work",
   "/process": "Process",
+  "/pricing": "Pricing",
 };
 
 function getRouteLabel(pathname: string): string {

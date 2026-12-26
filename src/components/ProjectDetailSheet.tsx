@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { TransitionLink } from "@/components/PageTransition";
 import type { Project } from "@/data/projects";
+import { lockPageScroll } from "@/lib/scrollLock";
 
 interface ProjectDetailSheetProps {
   project: Project | null;
@@ -89,8 +90,7 @@ export default function ProjectDetailSheet({
     if (!project) return;
     closingRef.current = false;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScrollLock = lockPageScroll();
 
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -102,7 +102,7 @@ export default function ProjectDetailSheet({
 
     return () => {
       window.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
     };
   }, [project, runClose]);
 
@@ -211,7 +211,8 @@ export default function ProjectDetailSheet({
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-sheet-title"
-      className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-[#FFFFFF] text-[#1D1D1F] md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)] md:overflow-hidden"
+      data-lenis-prevent
+      className="fixed inset-0 z-[70] flex flex-col overflow-y-auto overscroll-contain bg-[#FFFFFF] text-[#1D1D1F] md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)] md:overflow-hidden"
     >
       <button
         type="button"
@@ -440,7 +441,10 @@ export default function ProjectDetailSheet({
       )}
 
       {/* Left on Desktop / Bottom on Mobile */}
-      <div className="order-2 flex flex-1 flex-col justify-between px-5 py-8 sm:px-8 md:order-1 md:h-full md:overflow-y-auto md:px-12 md:py-10 lg:px-16 lg:py-14">
+      <div
+        data-lenis-prevent
+        className="order-2 flex min-h-0 flex-1 flex-col justify-between overscroll-contain px-5 py-8 sm:px-8 md:order-1 md:h-full md:overflow-y-auto md:px-12 md:py-10 lg:px-16 lg:py-14"
+      >
         <div className="hidden items-center gap-2 font-sans text-[12px] text-[#6E6E73] md:flex">
           <span className="font-medium text-[#1D1D1F]">SERIF &amp; RULE</span>
           <span aria-hidden="true">/</span>

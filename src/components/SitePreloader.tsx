@@ -9,6 +9,7 @@ import {
   markPreloaderPlayed,
   shouldRunInitialPreloader,
 } from "@/lib/preloaderState";
+import { lockPageScroll } from "@/lib/scrollLock";
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -67,8 +68,7 @@ export default function SitePreloader() {
       return;
     }
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScrollLock = lockPageScroll();
 
     const imageUrls = PROJECTS.map((p) => p.image).filter(
       (url): url is string => Boolean(url)
@@ -139,7 +139,7 @@ export default function SitePreloader() {
         exitT = clamp(exitT + dt / 0.78, 0, 1);
         if (exitT >= 1) {
           markPreloaderPlayed();
-          document.body.style.overflow = prevOverflow;
+          releaseScrollLock();
           setActive(false);
           return;
         }
@@ -213,7 +213,7 @@ export default function SitePreloader() {
         img.onload = null;
         img.onerror = null;
       });
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
     };
   }, [active]);
 

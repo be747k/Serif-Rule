@@ -5,6 +5,8 @@ import { PROJECTS, type Project } from "@/data/projects";
 import Navbar, { type NavSection } from "@/components/Navbar";
 import EditorialStage, { SWEEP_START } from "@/components/EditorialStage";
 import { shouldRunInitialPreloader } from "@/lib/preloaderState";
+import { lockPageScroll } from "@/lib/scrollLock";
+import CapabilitiesMarquee from "@/components/CapabilitiesMarquee";
 import ManifestoTrack from "@/components/ManifestoTrack";
 import Footer from "@/components/Footer";
 import ProjectDetailSheet from "@/components/ProjectDetailSheet";
@@ -46,10 +48,9 @@ function HomeContent() {
       preloaderState.active || Boolean(detailState.project) || inquiryOpen;
     if (locked) {
       stop();
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
+      const releaseScrollLock = lockPageScroll();
       return () => {
-        document.body.style.overflow = prevOverflow;
+        releaseScrollLock();
         start();
       };
     }
@@ -144,6 +145,7 @@ function HomeContent() {
           onPreloaderStateChange={setPreloaderState}
           prefersReduced={prefersReduced}
         />
+        <CapabilitiesMarquee prefersReduced={prefersReduced} />
         <ManifestoTrack prefersReduced={prefersReduced} />
       </main>
 

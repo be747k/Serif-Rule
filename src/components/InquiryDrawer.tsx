@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, X } from "lucide-react";
 import { INQUIRY_FOCUS_OPTIONS, SITE_CONTACT } from "@/data/projects";
+import { lockPageScroll } from "@/lib/scrollLock";
 
 const DRAWER_EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -23,8 +24,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
   useEffect(() => {
     if (!open) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScrollLock = lockPageScroll();
 
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -33,7 +33,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
 
     return () => {
       window.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
     };
   }, [open, onClose]);
 
@@ -76,6 +76,7 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="inquiry-drawer-title"
+          data-lenis-prevent
         >
           <motion.div
             onClick={onClose}
@@ -92,7 +93,8 @@ export default function InquiryDrawer({ open, onClose }: InquiryDrawerProps) {
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: 0.55, ease: DRAWER_EASE }}
-            className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[#D2D2D7] bg-[#FFFFFF] px-6 py-8 text-[#1D1D1F] sm:px-9"
+            data-lenis-prevent
+            className="relative z-10 flex h-full w-full max-w-lg flex-col overflow-y-auto overscroll-contain border-l border-[#D2D2D7] bg-[#FFFFFF] px-6 py-8 text-[#1D1D1F] sm:px-9"
           >
         <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-5">
           <span className="font-sans text-[12px] font-medium text-[#6E6E73]">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { TransitionLink } from "@/components/PageTransition";
 
 interface ManifestoTrackProps {
   prefersReduced: boolean;
@@ -41,12 +42,6 @@ const MANIFESTO_WORDS: ManifestoWord[] = [
   { text: "engineering.", accentPeriod: true },
 ];
 
-const CAPABILITIES = [
-  { index: "01", label: "Shopify OS 2.0" },
-  { index: "02", label: "Next.js & Vercel" },
-  { index: "03", label: "Brand Direction" },
-] as const;
-
 function clamp(v: number, min = 0, max = 1): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -76,9 +71,7 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
   const sectionRef = useRef<HTMLElement | null>(null);
   const wordRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const underlineRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const capRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const pctRef = useRef<HTMLSpanElement | null>(null);
-  const barRef = useRef<HTMLSpanElement | null>(null);
+  const actionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (prefersReduced) return;
@@ -98,7 +91,6 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
 
     let mp = computeRawMp();
     let lastTime = 0;
-    let lastPct = -1;
     let rafId = 0;
     const totalWords = MANIFESTO_WORDS.length;
 
@@ -114,18 +106,6 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
       mp = damp(mp, rawMp, isTouchLike ? 12 : 10, dt);
       if (Math.abs(rawMp - mp) < 0.0002) mp = rawMp;
 
-      const pct = Math.round(mp * 100);
-      if (pct !== lastPct) {
-        lastPct = pct;
-        if (pctRef.current) {
-          pctRef.current.textContent = `${String(pct).padStart(2, "0")}%`;
-        }
-      }
-
-      if (barRef.current) {
-        barRef.current.style.transform = `scaleX(${mp.toFixed(4)})`;
-      }
-
       for (let i = 0; i < totalWords; i++) {
         const wEl = wordRefs.current[i];
         if (!wEl) continue;
@@ -140,13 +120,14 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
         }
       }
 
-      for (let k = 0; k < CAPABILITIES.length; k++) {
-        const cEl = capRefs.current[k];
-        if (!cEl) continue;
-        const cStart = 0.78 + k * 0.05;
-        const cEnd = cStart + 0.12;
-        const cq = smoothstep((mp - cStart) / (cEnd - cStart));
-        cEl.style.opacity = (0.25 + 0.75 * cq).toFixed(3);
+      if (actionRef.current) {
+        const aq = smoothstep((mp - 0.78) / 0.16);
+        actionRef.current.style.opacity = aq.toFixed(3);
+        actionRef.current.style.transform = `translate3d(0, ${(
+          (1 - aq) *
+          10
+        ).toFixed(1)}px, 0)`;
+        actionRef.current.style.pointerEvents = aq > 0.5 ? "auto" : "none";
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -160,58 +141,48 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
     return (
       <section
         id="manifesto"
-        className="w-full border-y border-[#D2D2D7] bg-[#F5F5F7] px-6 py-20 sm:px-10 lg:px-16"
+        className="w-full border-y border-[#D2D2D7] bg-[#F5F5F7] px-6 py-24 sm:px-10 lg:px-16"
       >
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-12">
-          <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-4">
-            <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
-              Manifesto
-            </span>
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-[12px] tabular-nums text-[#6E6E73]">
-                100%
+        <div className="mx-auto flex w-full max-w-[980px] flex-col items-center justify-center">
+          <p className="text-left font-serif text-[clamp(1.9rem,8.4vw,2.75rem)] font-normal leading-[1.15] tracking-[-0.02em] text-[#1D1D1F] sm:text-center md:text-[clamp(2.4rem,4.6vw,4.1rem)] md:leading-[1.16]">
+            {MANIFESTO_WORDS.map((word, i) => (
+              <span key={`${word.text}-${i}`}>
+                {word.underline ? (
+                  <span className="relative inline-block italic">
+                    <span>{renderWordText(word)}</span>
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-[0.04em] h-px bg-[#0071E3]"
+                    />
+                  </span>
+                ) : (
+                  <span className={word.italic ? "italic" : undefined}>
+                    {renderWordText(word)}
+                  </span>
+                )}
+                {i < MANIFESTO_WORDS.length - 1 ? " " : ""}
               </span>
-              <span className="block h-[1.5px] w-[64px] bg-[#D2D2D7]">
-                <span className="block h-full w-full bg-[#1D1D1F]" />
-              </span>
-            </div>
-          </div>
-
-          <div className="mx-auto w-full max-w-[980px]">
-            <p className="text-left font-serif text-[clamp(1.9rem,8.4vw,2.75rem)] font-normal leading-[1.15] tracking-[-0.02em] text-[#1D1D1F] sm:text-center md:text-[clamp(2.4rem,4.6vw,4.1rem)] md:leading-[1.16]">
-              {MANIFESTO_WORDS.map((word, i) => (
-                <span key={`${word.text}-${i}`}>
-                  {word.underline ? (
-                    <span className="relative inline-block italic">
-                      <span>{renderWordText(word)}</span>
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-[0.04em] h-px bg-[#0071E3]"
-                      />
-                    </span>
-                  ) : (
-                    <span className={word.italic ? "italic" : undefined}>
-                      {renderWordText(word)}
-                    </span>
-                  )}
-                  {i < MANIFESTO_WORDS.length - 1 ? " " : ""}
-                </span>
-              ))}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 border-t border-[#D2D2D7] pt-4 max-sm:grid-cols-1 max-sm:gap-2">
-            {CAPABILITIES.map((cap) => (
-              <div
-                key={cap.index}
-                className="flex items-center gap-2.5 text-[13px] font-medium text-[#1D1D1F]"
-              >
-                <span className="font-mono text-[12px] font-normal text-[#86868B]">
-                  {cap.index}
-                </span>
-                <span className="font-sans">{cap.label}</span>
-              </div>
             ))}
+          </p>
+
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-5 font-sans text-[14px] font-medium">
+            <TransitionLink
+              href="/work"
+              data-cursor="link"
+              className="text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+            >
+              View selected work &rarr;
+            </TransitionLink>
+            <span aria-hidden="true" className="text-[#D2D2D7]">
+              /
+            </span>
+            <TransitionLink
+              href="/pricing"
+              data-cursor="link"
+              className="text-[#0071E3] underline-offset-4 transition-colors duration-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+            >
+              See pricing &rarr;
+            </TransitionLink>
           </div>
         </div>
       </section>
@@ -224,31 +195,8 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
       ref={sectionRef}
       className="relative h-[290vh] w-full border-y border-[#D2D2D7] bg-[#F5F5F7] max-md:h-[250vh]"
     >
-      <div className="sticky top-0 flex h-[100svh] w-full flex-col justify-between overflow-hidden px-6 pb-10 pt-[96px] max-md:justify-start max-md:pb-7 max-md:pt-[80px] sm:px-10 lg:px-16">
-        {/* Top Header Strip */}
-        <div className="flex items-center justify-between border-b border-[#D2D2D7] pb-4">
-          <span className="font-sans text-[12px] font-medium text-[#6E6E73]">
-            Manifesto
-          </span>
-          <div className="flex items-center gap-3">
-            <span
-              ref={pctRef}
-              className="font-mono text-[12px] tabular-nums text-[#6E6E73]"
-            >
-              00%
-            </span>
-            <span className="block h-[1.5px] w-[64px] bg-[#D2D2D7]">
-              <span
-                ref={barRef}
-                className="block h-full w-full origin-left bg-[#1D1D1F] will-change-transform"
-                style={{ transform: "scaleX(0)" }}
-              />
-            </span>
-          </div>
-        </div>
-
-        {/* Centered Progressive Word Illumination Copy */}
-        <div className="mx-auto w-full max-w-[980px] max-md:mt-7 md:my-auto">
+      <div className="sticky top-0 flex h-[100svh] w-full flex-col items-center justify-center overflow-hidden px-6 sm:px-10 lg:px-16">
+        <div className="mx-auto w-full max-w-[980px]">
           <p className="text-left font-serif text-[clamp(1.9rem,8.4vw,2.75rem)] font-normal leading-[1.15] tracking-[-0.02em] text-[#1D1D1F] sm:text-center md:text-[clamp(2.4rem,4.6vw,4.1rem)] md:leading-[1.16]">
             {MANIFESTO_WORDS.map((word, i) => (
               <span key={`${word.text}-${i}`}>
@@ -282,26 +230,30 @@ export default function ManifestoTrack({ prefersReduced }: ManifestoTrackProps) 
               </span>
             ))}
           </p>
-        </div>
 
-        {/* Bottom Capability Strip */}
-        <div className="grid grid-cols-3 gap-3 border-t border-[#D2D2D7] pt-4 max-md:mt-9 max-sm:grid-cols-1 max-sm:gap-2">
-          {CAPABILITIES.map((cap, k) => (
-            <div
-              key={cap.index}
-              ref={(el) => {
-                capRefs.current[k] = el;
-              }}
-              data-manifesto-cap={cap.index}
-              className="flex items-center gap-2.5 text-[13px] font-medium text-[#1D1D1F]"
-              style={{ opacity: 0.25 }}
+          <div
+            ref={actionRef}
+            className="mt-10 flex flex-wrap items-center justify-center gap-5 font-sans text-[14px] font-medium will-change-[opacity,transform]"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          >
+            <TransitionLink
+              href="/work"
+              data-cursor="link"
+              className="text-[#1D1D1F] transition-colors duration-200 hover:text-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
             >
-              <span className="font-mono text-[12px] font-normal text-[#86868B]">
-                {cap.index}
-              </span>
-              <span className="font-sans">{cap.label}</span>
-            </div>
-          ))}
+              View selected work &rarr;
+            </TransitionLink>
+            <span aria-hidden="true" className="text-[#D2D2D7]">
+              /
+            </span>
+            <TransitionLink
+              href="/pricing"
+              data-cursor="link"
+              className="text-[#0071E3] underline-offset-4 transition-colors duration-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+            >
+              See pricing &rarr;
+            </TransitionLink>
+          </div>
         </div>
       </div>
     </section>
